@@ -1,5 +1,5 @@
 import { listFlavourCodes, createSuggestion, type FlavourStatus } from "@/lib/flavourCodes";
-import { getCurrentUser } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
 // GET  /api/master/flavour-codes?status=confirmed|suggested|retired
@@ -14,7 +14,8 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   return route(async () => {
-    const user = await getCurrentUser();
+    const user = await getSessionUser();
+    if (!user) return fail("Sign in required", 401);
     const body = await req.json().catch(() => null);
     if (!body || typeof body.name !== "string") return fail("name is required");
     const created = await createSuggestion({

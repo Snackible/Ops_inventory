@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import LogoutButton from "./LogoutButton";
 import type { Role } from "@/lib/session";
 
 // Phone-first shell: a top bar with the signed-in user and a bottom tab bar.
@@ -51,6 +52,7 @@ export default function AppShell({
             <span className="rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-medium capitalize text-[var(--accent-soft-fg)]">
               {user.role}
             </span>
+            <LogoutButton />
           </span>
         </div>
       </header>

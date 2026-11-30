@@ -1,5 +1,5 @@
 import { listBatches, registerBatch, type BatchStatus } from "@/lib/batches";
-import { getCurrentUser } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
 // GET  /api/inward/batches?status=pending|accepted|held|rejected
@@ -15,7 +15,8 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   return route(async () => {
-    const user = await getCurrentUser();
+    const user = await getSessionUser();
+    if (!user) return fail("Sign in required", 401);
     const b = await req.json().catch(() => null);
     if (!b || typeof b.flavourCode !== "string" || typeof b.vendorCode !== "string") {
       return fail("flavourCode and vendorCode are required");

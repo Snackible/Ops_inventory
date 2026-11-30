@@ -15,6 +15,7 @@ same thing. **Update it when you pick up or finish a module.** Full plan: `PLAN.
 | **M3 — Inward** | Bulk lots, batch codes, admin arrival check, raw-stock ledger | Claude (for Aditi) | `main` | ✅ Merged (#4) |
 | **M4 — Packing** | Packing runs, soft FIFO, loss flag, writes packed stock | Claude (for Aditi) | `main` | ✅ Merged (#3) |
 | **M8 — Admin views** | Stock & batch age, trace search, alerts & flags, daily output (read-only) | Claude (for Aditi) | `main` | ✅ Merged (#5) |
+| **M1 — Login & roles** | Sign-in vs shared logins sheet (pinVault), Ops roles tab, sessions, replaces the session stub | Claude (for Aditi) | `m1-login` | **Building now → PR** |
 
 M0 is the base everyone branches off, so it lands on `main` directly. Everything
 after M0 should go on its own branch (`m1-login`, `m2-master-data`, …) and come
@@ -23,7 +24,6 @@ back as a PR, per PLAN.md section 9A rule 5.
 ## Safe to start now (don't wait for me)
 
 All of **Track B** is open and unblocked — Track A is merged and provides what it needs:
-- **M1 (Login & roles)** — sheet + `pinVault.js` logic from OpsxB2B_Dashboard; replaces the `lib/session.ts` stub.
 - **M7 (Notifications & photos)** — reads the event log (`listEvents`), uploads photos to the Shared Drive.
 - **M5 (Hampers & QC)** — takes packed bags via `lib/packedStock.ts` (`takePackedStock`, `getOldestPackedRun`), box presets via `lib/ratecard.ts`.
 - **M6 (Dispatch)** — QC-approved hampers + loose cartons off packed stock.

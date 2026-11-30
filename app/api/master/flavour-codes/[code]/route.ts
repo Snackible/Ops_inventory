@@ -1,5 +1,5 @@
 import { confirmSuggestion, retireCode } from "@/lib/flavourCodes";
-import { getCurrentUser, can } from "@/lib/session";
+import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
 // PATCH /api/master/flavour-codes/:code  { action: "confirm" | "retire", overrideCode? }
@@ -9,7 +9,8 @@ export async function PATCH(
   { params }: { params: Promise<{ code: string }> },
 ) {
   return route(async () => {
-    const user = await getCurrentUser();
+    const user = await getSessionUser();
+    if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin")) return fail("Admin only", 403);
     const { code } = await params;
     const body = await req.json().catch(() => null);

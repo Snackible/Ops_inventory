@@ -1,5 +1,5 @@
 import { getBatch, decideBatch } from "@/lib/batches";
-import { getCurrentUser, can } from "@/lib/session";
+import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
 // GET   /api/inward/batches/:code
@@ -16,7 +16,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ code: s
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
   return route(async () => {
-    const user = await getCurrentUser();
+    const user = await getSessionUser();
+    if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin")) return fail("Admin only", 403);
     const { code } = await params;
     const body = await req.json().catch(() => null);

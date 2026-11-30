@@ -1,5 +1,5 @@
 import { createPackingRun, listPackingRuns, type PackingSourceInput } from "@/lib/packing";
-import { getCurrentUser } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
 // GET  /api/packing/runs  — recent packing runs.
@@ -14,7 +14,8 @@ export async function GET() {
 
 export async function POST(req: Request) {
   return route(async () => {
-    const user = await getCurrentUser();
+    const user = await getSessionUser();
+    if (!user) return fail("Sign in required", 401);
     const b = await req.json().catch(() => null);
     if (!b || !Array.isArray(b.sources) || b.sources.length === 0) {
       return fail("sources is required");
