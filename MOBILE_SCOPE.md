@@ -2,6 +2,17 @@
 
 _Draft, 30 Nov 2026. A sketch to discuss, not a final decision — open questions are flagged with ➜._
 
+## Decisions (30 Nov)
+
+| Decision | Choice |
+|---|---|
+| **Client** | ✅ **Expo / React Native** — one codebase for iOS + Android; web app stays for admin |
+| **Offline** | ✅ **Offline-first** — queue writes locally, sync when back online (server idempotency keys make retries safe) |
+| **Scanning** | ✅ **Our own QR labels** — print a QR per batch/run on the carton; scan to pick, run, trace. Adds a label-print step to inward |
+| **Push** | ✅ **Expo Push** — one API over Apple + Google; fans out from M7's existing event rules |
+| Team & parallel work | ➜ open (see below) |
+| Store accounts & timeline | ➜ open (see below) |
+
 ## What we're after
 
 The web app works and the data model is solid. Now: **a proper app** — iOS + Android (and keep web) — with a **better, floor-first UI**, all reading and writing the **same data** as today. Nothing forks: one database, one set of business rules, many front-ends.
@@ -83,12 +94,10 @@ Admin stays primarily on the web app throughout.
 
 ## Open questions ➜
 
-1. **Client:** Expo/RN (recommended), fully native, or PWA-only for v1?
-2. **Offline:** is offline-first a must (I'd say yes for the floor), or is the warehouse wifi reliable enough to skip it in v1?
-3. **Scanning:** generate our own QR labels for batches/runs (printed on the carton), or is there an existing label/barcode on stock we should read?
-4. **Push:** Expo Push is simplest — OK, or do you need bare APNs/FCM?
-5. **Who's building it** — same two-developer split, and does the web app keep evolving in parallel or freeze once mobile covers the floor?
-6. **Stores:** do we have Apple Developer + Play Console accounts, and a target launch window (festive season)?
+Technical direction is decided (see Decisions above: Expo, offline-first, our QR labels, Expo Push). Still open — both logistical:
+
+5. **Who's building it** — same two-developer split? And does the web app **keep evolving in parallel**, or **freeze** once mobile covers the floor?
+6. **Stores & timeline** — do we have an **Apple Developer** account ($99/yr) and **Google Play Console** ($25 once)? Target **launch window** (festive season)? These gate the store phase and have lead time (Apple review, account setup).
 
 ---
 _This is a scope sketch to react to. Once the decisions above are made, it becomes a build plan like `PLAN.md`._
