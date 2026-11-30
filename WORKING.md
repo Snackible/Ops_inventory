@@ -24,13 +24,10 @@ back as a PR, per PLAN.md section 9A rule 5.
 ## Safe to start now (don't wait for me)
 
 All of **Track B** is open and unblocked — Track A is merged and provides what it needs:
-- **M7 (Notifications & photos)** — reads the event log (`listEvents`), uploads photos to the Shared Drive.
 - **M5 (Hampers & QC)** — takes packed bags via `lib/packedStock.ts` (`takePackedStock`, `getOldestPackedRun`), box presets via `lib/ratecard.ts`.
 - **M6 (Dispatch)** — QC-approved hampers + loose cartons off packed stock.
 
 Reference while building: flavours/vendors/presets via `lib/flavourCodes.ts`, `lib/vendors.ts`, `lib/ratecard.ts`; inward batches via `lib/batches.ts`; packing via `lib/packing.ts`.
-- **Inward is being built (M3).** M4 (Packing) will read accepted batches + raw
-  stock through `lib/batches.ts` (`getOldestOpenBatch`, `takeBatchStock`).
 
 ## Ground rules (from PLAN.md 9A)
 
