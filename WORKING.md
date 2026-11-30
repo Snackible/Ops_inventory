@@ -1,6 +1,6 @@
 # WORK IN PROGRESS — read before you start building
 
-_Last updated: 30 Nov 2026_
+_Last updated: 30 Nov 2026 — **Track A (M0, M2, M3, M4, M8) is complete and merged to `main`.**_
 
 This file says who is building what right now, so two people don't touch the
 same thing. **Update it when you pick up or finish a module.** Full plan: `PLAN.md`
@@ -14,7 +14,7 @@ same thing. **Update it when you pick up or finish a module.** Full plan: `PLAN.
 | **M2 — Master data** | Flavour codes + Ratecard/vendor reads | Claude (for Aditi) | `main` | ✅ Merged (#1) |
 | **M3 — Inward** | Bulk lots, batch codes, admin arrival check, raw-stock ledger | Claude (for Aditi) | `main` | ✅ Merged (#4) |
 | **M4 — Packing** | Packing runs, soft FIFO, loss flag, writes packed stock | Claude (for Aditi) | `main` | ✅ Merged (#3) |
-| **M8 — Admin views** | Stock & batch age, trace search, alerts & flags, daily output (read-only) | Claude (for Aditi) | `m8-admin-views` | **Building now → PR** |
+| **M8 — Admin views** | Stock & batch age, trace search, alerts & flags, daily output (read-only) | Claude (for Aditi) | `main` | ✅ Merged (#5) |
 
 M0 is the base everyone branches off, so it lands on `main` directly. Everything
 after M0 should go on its own branch (`m1-login`, `m2-master-data`, …) and come
@@ -22,11 +22,13 @@ back as a PR, per PLAN.md section 9A rule 5.
 
 ## Safe to start now (don't wait for me)
 
-- **Track B, M1 (Login & roles):** mostly sheet + `pinVault.js` logic copied from
-  OpsxB2B_Dashboard. Only needs M0 for the app shell wiring, which is nearly done.
-- **Master data is being built (M2).** Once its PR merges, read flavours/vendors/
-  presets through `lib/flavourCodes.ts`, `lib/vendors.ts`, `lib/ratecard.ts`.
-- **Packed stock is being fed by M4.** Track B reads via `lib/packedStock.ts`; still fine to build on seed data until M4 merges.
+All of **Track B** is open and unblocked — Track A is merged and provides what it needs:
+- **M1 (Login & roles)** — sheet + `pinVault.js` logic from OpsxB2B_Dashboard; replaces the `lib/session.ts` stub.
+- **M7 (Notifications & photos)** — reads the event log (`listEvents`), uploads photos to the Shared Drive.
+- **M5 (Hampers & QC)** — takes packed bags via `lib/packedStock.ts` (`takePackedStock`, `getOldestPackedRun`), box presets via `lib/ratecard.ts`.
+- **M6 (Dispatch)** — QC-approved hampers + loose cartons off packed stock.
+
+Reference while building: flavours/vendors/presets via `lib/flavourCodes.ts`, `lib/vendors.ts`, `lib/ratecard.ts`; inward batches via `lib/batches.ts`; packing via `lib/packing.ts`.
 - **Inward is being built (M3).** M4 (Packing) will read accepted batches + raw
   stock through `lib/batches.ts` (`getOldestOpenBatch`, `takeBatchStock`).
 
