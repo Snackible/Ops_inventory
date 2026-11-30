@@ -214,7 +214,7 @@ export async function getOpenBatches(flavourCode?: string): Promise<OpenBatch[]>
     join batch_stock s on s.batch_code = b.batch_code
     where b.status = 'accepted'
       and (${flavourCode ?? null}::text is null or b.flavour_code = ${flavourCode ?? null})
-    group by b.batch_code, b.flavour_code, b.product_name, b.vendor_code,
+    group by b.batch_code, b.seq, b.flavour_code, b.product_name, b.vendor_code,
              b.arrival_date, b.best_before
     having coalesce(sum(s.qty_kg), 0) > 0
     order by b.arrival_date asc, b.seq asc
