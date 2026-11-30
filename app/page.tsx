@@ -1,48 +1,175 @@
 import Link from "next/link";
 import {
-  Stack,
-  UserCircle,
-  Database,
   Package,
   Cube,
   Gift,
+  SealCheck,
   Truck,
-  BellSimple,
+  Database,
   ChartBar,
   WarningCircle,
   ArrowRight,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Icon } from "@phosphor-icons/react";
 import AppShell from "@/components/AppShell";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, type Role } from "@/lib/session";
 import { listEvents, type EventRow } from "@/lib/events";
+import { getOpenBatches } from "@/lib/batches";
+import { listHampers } from "@/lib/hampers";
+import { getDispatchableHampers } from "@/lib/dispatch";
+import { getAlerts } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
-const MODULES: { id: string; name: string; track: "A" | "B"; ready: boolean; href: string | null; Icon: Icon }[] = [
-  { id: "M0", name: "Foundation", track: "A", ready: true, href: null, Icon: Stack },
-  { id: "M1", name: "Login & roles", track: "B", ready: true, href: null, Icon: UserCircle },
-  { id: "M2", name: "Master data", track: "A", ready: true, href: "/master", Icon: Database },
-  { id: "M3", name: "Inward", track: "A", ready: true, href: "/inward", Icon: Package },
-  { id: "M4", name: "Packing", track: "A", ready: true, href: "/pack", Icon: Cube },
-  { id: "M5", name: "Hampers & QC", track: "B", ready: true, href: "/hampers", Icon: Gift },
-  { id: "M6", name: "Dispatch", track: "B", ready: true, href: "/dispatch", Icon: Truck },
-  { id: "M7", name: "Notifications & photos", track: "B", ready: true, href: null, Icon: BellSimple },
-  { id: "M8", name: "Admin views", track: "A", ready: true, href: "/admin", Icon: ChartBar },
-];
+// Home is the floor at a glance: what this person can do, what's waiting on
+// them, and what just happened. Role-aware — operators, QC and admins each see
+// only the work that is theirs. No build-scaffolding, no module codes.
 
-async function loadEvents(): Promise<{ events: EventRow[]; dbReady: boolean }> {
+type Counts = {
+  pendingArrivals: number;
+  openBatches: number;
+  qcQueue: number;
+  dispatchable: number;
+  flags: number;
+};
+
+type Tone = "accent" | "warn";
+
+type Action = {
+  href: string;
+  label: string;
+  desc: string;
+  Icon: Icon;
+  roles: Role[];
+  count?: number;
+  unit?: string; // noun shown after the count, e.g. "waiting"
+  tone?: Tone; // colour + ring when count > 0
+};
+
+const EVENT_LABELS: Record<string, string> = {
+  "inward.registered": "Lot registered",
+  "inward.accepted": "Lot accepted",
+  "inward.held": "Lot held",
+  "inward.rejected": "Lot rejected",
+  "arrival.pending": "Arrival logged",
+  "packing.completed": "Packing run done",
+  "packing.loss_flagged": "Loss flagged",
+  "packing.fifo_skipped": "FIFO skipped",
+  "hamper.submitted": "Hamper submitted",
+  "qc.approved": "QC approved",
+  "qc.rejected": "QC rejected",
+  "dispatch.logged": "Dispatch logged",
+};
+
+const WARN_EVENTS = new Set([
+  "packing.loss_flagged",
+  "packing.fifo_skipped",
+  "inward.rejected",
+  "qc.rejected",
+]);
+
+async function loadDashboard(): Promise<{ counts: Counts; events: EventRow[]; dbReady: boolean }> {
   try {
-    return { events: await listEvents({ limit: 8 }), dbReady: true };
+    const [alerts, open, submitted, dispatchable, events] = await Promise.all([
+      getAlerts(50),
+      getOpenBatches(),
+      listHampers("submitted"),
+      getDispatchableHampers(),
+      listEvents({ limit: 8 }),
+    ]);
+    return {
+      counts: {
+        pendingArrivals: alerts.pendingArrivals,
+        openBatches: open.length,
+        qcQueue: submitted.length,
+        dispatchable: dispatchable.length,
+        flags: alerts.flags.length,
+      },
+      events,
+      dbReady: true,
+    };
   } catch {
-    return { events: [], dbReady: false };
+    return {
+      counts: { pendingArrivals: 0, openBatches: 0, qcQueue: 0, dispatchable: 0, flags: 0 },
+      events: [],
+      dbReady: false,
+    };
   }
 }
 
 export default async function Home() {
   const user = await getCurrentUser();
-  const { events, dbReady } = await loadEvents();
+  const { counts, events, dbReady } = await loadDashboard();
   const first = user.displayName.split(" ")[0];
+
+  const actions: Action[] = [
+    {
+      href: "/inward",
+      label: "Inward",
+      desc: "Register arrivals, accept or hold lots",
+      Icon: Package,
+      roles: ["operator", "admin"],
+      count: counts.pendingArrivals,
+      unit: "to decide",
+      tone: "warn",
+    },
+    {
+      href: "/pack",
+      label: "Pack",
+      desc: "Run packing from open batches (FIFO)",
+      Icon: Cube,
+      roles: ["operator", "admin"],
+      count: counts.openBatches,
+      unit: "open",
+      tone: "accent",
+    },
+    {
+      href: "/hampers",
+      label: "Hampers",
+      desc: "Build hamper batches for QC",
+      Icon: Gift,
+      roles: ["operator", "admin"],
+    },
+    {
+      href: "/qc",
+      label: "QC",
+      desc: "Review submitted hampers",
+      Icon: SealCheck,
+      roles: ["qc", "admin"],
+      count: counts.qcQueue,
+      unit: "to review",
+      tone: "warn",
+    },
+    {
+      href: "/dispatch",
+      label: "Dispatch",
+      desc: "Log dispatches of approved hampers",
+      Icon: Truck,
+      roles: ["operator", "admin"],
+      count: counts.dispatchable,
+      unit: "ready",
+      tone: "accent",
+    },
+    {
+      href: "/master",
+      label: "Master data",
+      desc: "Flavour codes and vendors",
+      Icon: Database,
+      roles: ["operator", "qc", "admin"],
+    },
+    {
+      href: "/admin",
+      label: "Admin",
+      desc: "Stock, output and flags",
+      Icon: ChartBar,
+      roles: ["admin"],
+      count: counts.flags,
+      unit: "flags",
+      tone: "warn",
+    },
+  ];
+
+  const mine = actions.filter((a) => a.roles.includes(user.role));
 
   return (
     <AppShell user={user}>
@@ -68,39 +195,42 @@ export default async function Home() {
       )}
 
       <section className="mt-7">
-        <h2 className="eyebrow">Modules</h2>
+        <h2 className="eyebrow">What you can do</h2>
         <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {MODULES.map((m) => {
-            const body = (
-              <div className={`${m.href ? "card-link" : "card"} flex h-full flex-col gap-3 p-3.5`}>
-                <div className="flex items-start justify-between">
-                  <span
-                    className={`flex h-9 w-9 items-center justify-center rounded-[10px] ${
-                      m.href ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-fg)]" : "bg-[var(--app-bg-tint)] text-[var(--text-muted)]"
-                    }`}
-                  >
-                    <m.Icon size={19} weight="duotone" />
-                  </span>
-                  <span className={`badge ${m.ready ? "badge-ok" : "badge-muted"}`}>
-                    {m.ready ? "ready" : "todo"}
-                  </span>
-                </div>
-                <div>
-                  <div className="text-sm font-medium leading-snug">{m.name}</div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-                    <span className="font-mono">{m.id}</span>
-                    <span className="h-0.5 w-0.5 rounded-full bg-[var(--text-faint)]" />
-                    Track {m.track}
+          {mine.map((a) => {
+            const live = dbReady && a.count !== undefined;
+            const urgent = live && (a.count as number) > 0;
+            const tone = a.tone ?? "accent";
+            const ring = urgent
+              ? tone === "warn"
+                ? "ring-1 ring-[var(--warn)]"
+                : "ring-1 ring-[var(--accent)]"
+              : "";
+            return (
+              <Link key={a.href} href={a.href} className="block">
+                <div className={`card-link flex h-full flex-col gap-3 p-4 ${ring}`}>
+                  <div className="flex items-start justify-between">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-fg)]">
+                      <a.Icon size={19} weight="duotone" />
+                    </span>
+                    {live && (
+                      <span
+                        className={`badge ${
+                          urgent ? (tone === "warn" ? "badge-warn" : "badge-accent") : "badge-muted"
+                        }`}
+                      >
+                        {a.count} {a.unit}
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium leading-snug">{a.label}</div>
+                    <div className="mt-0.5 text-[12px] leading-snug text-[var(--text-muted)]">
+                      {a.desc}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-            return m.href ? (
-              <Link key={m.id} href={m.href} className="block">
-                {body}
               </Link>
-            ) : (
-              <div key={m.id}>{body}</div>
             );
           })}
         </div>
@@ -109,7 +239,7 @@ export default async function Home() {
       <section className="mt-7">
         <div className="flex items-center justify-between">
           <h2 className="eyebrow">Recent activity</h2>
-          {dbReady && events.length > 0 && (
+          {dbReady && events.length > 0 && user.role === "admin" && (
             <Link
               href="/admin/alerts"
               className="flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--accent)]"
@@ -123,25 +253,45 @@ export default async function Home() {
             No activity yet. Register a lot in Inward to begin.
           </p>
         )}
-        <ul className="mt-3 overflow-hidden rounded-[14px] border border-[var(--panel-border)] bg-[var(--panel-bg)] shadow-[var(--shadow-sm)]">
-          {events.map((e, i) => (
-            <li
-              key={e.id}
-              className={`flex items-center justify-between px-3.5 py-2.5 text-sm ${
-                i > 0 ? "border-t border-[var(--panel-border)]" : ""
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
-                <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{e.type}</span>
-                {e.entity_id && <span className="truncate text-[var(--text-secondary)]">{e.entity_id}</span>}
-              </span>
-              <time className="shrink-0 text-xs text-[var(--text-muted)]">
-                {new Date(e.ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-              </time>
-            </li>
-          ))}
-        </ul>
+        {events.length > 0 && (
+          <ul className="mt-3 overflow-hidden rounded-[14px] border border-[var(--panel-border)] bg-[var(--panel-bg)] shadow-[var(--shadow-sm)]">
+            {events.map((e, i) => {
+              const warn = WARN_EVENTS.has(e.type);
+              return (
+                <li
+                  key={e.id}
+                  className={`flex items-center justify-between px-3.5 py-2.5 text-sm ${
+                    i > 0 ? "border-t border-[var(--panel-border)]" : ""
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        warn ? "bg-[var(--warn)]" : "bg-[var(--accent)]"
+                      }`}
+                    />
+                    <span className="font-medium text-[var(--text-secondary)]">
+                      {EVENT_LABELS[e.type] ?? e.type}
+                    </span>
+                    {e.entity_id && (
+                      <span className="truncate font-mono text-xs text-[var(--text-muted)]">
+                        {e.entity_id}
+                      </span>
+                    )}
+                  </span>
+                  <time className="shrink-0 text-xs text-[var(--text-muted)]">
+                    {new Date(e.ts).toLocaleString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </time>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </AppShell>
   );
