@@ -12,7 +12,7 @@ const MODULES = [
   { id: "M1", name: "Login & roles", track: "B", ready: false, href: null },
   { id: "M2", name: "Master data", track: "A", ready: true, href: "/master" },
   { id: "M3", name: "Inward", track: "A", ready: true, href: "/inward" },
-  { id: "M4", name: "Packing", track: "A", ready: false, href: null },
+  { id: "M4", name: "Packing", track: "A", ready: true, href: "/pack" },
   { id: "M5", name: "Hampers & QC", track: "B", ready: false, href: null },
   { id: "M6", name: "Dispatch", track: "B", ready: false, href: null },
   { id: "M7", name: "Notifications & photos", track: "B", ready: false, href: null },
