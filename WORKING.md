@@ -12,7 +12,8 @@ same thing. **Update it when you pick up or finish a module.** Full plan: `PLAN.
 |---|---|---|---|---|
 | **M0 — Foundation** | App shell, Neon DB + migrations, event log, packed-stock contract, seed | Claude (for Aditi) | `main` | ✅ Done (on `main`) |
 | **M2 — Master data** | `flavour_codes` (Appendix A) + suggest/confirm; live reads of Ratecard catalog, hamper presets, vendor sheet | Claude (for Aditi) | `m2-master-data` | 🔵 In review (PR #1) |
-| **M3 — Inward** | Register bulk lots, `PR07-00042` batch-code generator, best-before, PO link, admin accept/hold/reject; raw-stock ledger for M4 | Claude (for Aditi) | `m3-inward` (on M2) | **Building now → PR** |
+| **M3 — Inward** | Register bulk lots, `PR07-00042` batch-code generator, best-before, PO link, admin accept/hold/reject; raw-stock ledger for M4 | Claude (for Aditi) | `m3-inward` (on M2) | 🔵 In review (PR #2) |
+| **M4 — Packing** | Packing runs, soft FIFO, two-batch runs (dips), leftover + >1% loss flag, run code `PR07-00042-03`, writes packed-bag stock | Claude (for Aditi) | `m4-packing` (on M3) | **Building now → PR** |
 
 M0 is the base everyone branches off, so it lands on `main` directly. Everything
 after M0 should go on its own branch (`m1-login`, `m2-master-data`, …) and come
@@ -24,7 +25,7 @@ back as a PR, per PLAN.md section 9A rule 5.
   OpsxB2B_Dashboard. Only needs M0 for the app shell wiring, which is nearly done.
 - **Master data is being built (M2).** Once its PR merges, read flavours/vendors/
   presets through `lib/flavourCodes.ts`, `lib/vendors.ts`, `lib/ratecard.ts`.
-- Anyone reading **packed stock**: use `lib/packedStock.ts` against the seed data.
+- **Packed stock is being fed by M4.** Track B reads via `lib/packedStock.ts`; still fine to build on seed data until M4 merges.
 - **Inward is being built (M3).** M4 (Packing) will read accepted batches + raw
   stock through `lib/batches.ts` (`getOldestOpenBatch`, `takeBatchStock`).
 
