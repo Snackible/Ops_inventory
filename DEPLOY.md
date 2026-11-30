@@ -14,8 +14,11 @@ secrets; they live only in Vercel's project settings).
 
 ## 2. Environment variables
 
-Set these under **Project → Settings → Environment Variables** (Production, and
-Preview if you want preview deploys to work). Values come from `.env.example`.
+**A ready-to-import `.env.vercel` is already generated** in the project root with
+every value filled in (gitignored, never committed). In Vercel, go to **Project →
+Settings → Environment Variables → Import .env**, pick that file, set scope to
+Production (and Preview if wanted), then deploy. The tables below document what's
+in it.
 
 ### Required — core
 | Var | Value |
@@ -72,6 +75,5 @@ get preview deployments.
   degrade), so a missing var fails a request at runtime, not the build.
 - **Vercel Hobby is non-commercial** per its terms (noted in `PLAN.md`). For
   business use, Vercel Pro, or Cloudflare/Netlify as alternatives.
-- **Secrets stay out of git.** `.gitignore` excludes `.env*`; set everything in
-  Vercel's dashboard.
-- **Rotate the service-account key** before going live — it was exposed during setup.
+- **Secrets stay out of git.** `.gitignore` excludes `.env*`; the generated
+  `.env.vercel` is imported into Vercel's dashboard, never committed.
