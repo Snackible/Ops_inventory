@@ -1,0 +1,49 @@
+# WORK IN PROGRESS — read before you start building
+
+_Last updated: 30 Nov 2026_
+
+This file says who is building what right now, so two people don't touch the
+same thing. **Update it when you pick up or finish a module.** Full plan: `PLAN.md`
+(section 9A has the modules and the two-developer split).
+
+## In progress
+
+| Module | What | Owner | Branch | Status |
+|---|---|---|---|---|
+| **M0 — Foundation** | Next.js app shell, Neon DB + migration runner, event log (`events`, `audit_log`), shared packed-stock contract, seed data, API conventions | Claude (for Aditi) | `main` | **Building now** |
+
+M0 is the base everyone branches off, so it lands on `main` directly. Everything
+after M0 should go on its own branch (`m1-login`, `m2-master-data`, …) and come
+back as a PR, per PLAN.md section 9A rule 5.
+
+## Safe to start now (don't wait for me)
+
+- **Track B, M1 (Login & roles):** mostly sheet + `pinVault.js` logic copied from
+  OpsxB2B_Dashboard. Only needs M0 for the app shell wiring, which is nearly done.
+- Anyone reading **master data** or **packed stock**: use the contracts M0 ships
+  (`lib/packedStock.ts`, `lib/events.ts`) against the seed data, not real tables yet.
+
+## Ground rules (from PLAN.md 9A)
+
+1. Each module **owns its own tables and its own `db/migrations/NNNN_mX_*.sql` file.**
+   Never edit another module's migration. Add a new numbered one.
+2. Only the owner writes to a module's tables. Everyone else reads through the small
+   function the owner exposes in `lib/`.
+3. Modules talk through the **event log** (`logEvent()` in `lib/events.ts`), not by
+   importing each other's internals. M7 turns events into notifications.
+4. Build against the **seed data** M0 ships so you're not blocked on upstream modules.
+5. **One module = one branch = one PR**, reviewed by a neighbouring module's owner.
+
+## The A↔B meeting point
+
+Track A's packing (M4) writes packed stock; Track B's hampers/dispatch (M5/M6) take
+from it. That interface is fixed in M0 so B isn't blocked:
+`addPackedStock()`, `takePackedStock()`, `getOldestPackedRun()` in `lib/packedStock.ts`.
+
+## Still needs a human (not code)
+
+- Decide **who takes Track A vs Track B**.
+- Create the **Ops Inventory roles tab** in the shared logins spreadsheet
+  (`username` | `ops_inventory_role` = operator/qc/admin). Login is blocked for
+  anyone not in it (M1 enforces this).
+- **Rotate the Google service-account key** before this goes live.
