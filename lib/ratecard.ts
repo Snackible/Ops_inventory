@@ -1,0 +1,71 @@
+import { optionalEnv } from "./env";
+
+// Catalog, box presets and add-ons read live from the B2B Ratecard app's read
+// endpoints, so the Ratecard stays the single source of truth (PLAN.md section 1).
+// We never copy this into our DB. Cached in memory for 5 minutes.
+//
+// Set RATECARD_BASE_URL to the Ratecard deployment (or http://localhost:3001 in
+// dev). When unset, isRatecardConfigured is false and callers show a hint.
+
+const BASE = optionalEnv("RATECARD_BASE_URL")?.replace(/\/+$/, "");
+const TTL_MS = 5 * 60 * 1000;
+
+export const isRatecardConfigured = Boolean(BASE);
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  segment: string;
+  category: string;
+  section?: string;
+  grammage?: number;
+  largerPackGrammage?: number;
+  shelfLifeDays?: number;
+}
+
+export interface Box {
+  id: string;
+  name: string;
+  minItems: number | null;
+  maxItems: number | null;
+  cost?: number;
+  transportCost?: number;
+}
+
+export interface AddOn {
+  id: string;
+  name: string;
+  cost?: number;
+}
+
+export interface HamperConfig {
+  boxes: Box[];
+  addOns: AddOn[];
+}
+
+const caches: Record<string, { data: unknown; at: number }> = {};
+
+async function fetchCached<T>(path: string): Promise<T> {
+  if (!BASE) throw new Error("RATECARD_BASE_URL is not set");
+  const hit = caches[path];
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.data as T;
+  const res = await fetch(`${BASE}${path}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Ratecard ${path} failed (${res.status})`);
+  const data = (await res.json()) as T;
+  caches[path] = { data, at: Date.now() };
+  return data;
+}
+
+export async function getCatalog(): Promise<CatalogItem[]> {
+  if (!isRatecardConfigured) return [];
+  return fetchCached<CatalogItem[]>("/api/items");
+}
+
+export async function getHamperConfig(): Promise<HamperConfig> {
+  if (!isRatecardConfigured) return { boxes: [], addOns: [] };
+  const [boxes, addOns] = await Promise.all([
+    fetchCached<Box[]>("/api/hamper/boxes"),
+    fetchCached<AddOn[]>("/api/hamper/addons"),
+  ]);
+  return { boxes, addOns };
+}
