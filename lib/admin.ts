@@ -1,0 +1,232 @@
+import { getDb } from "./db";
+
+// M8 Admin views: read-only reporting over every module's tables. As the
+// reporting module it is allowed to read other modules' tables directly (PLAN.md
+// 9A). It writes nothing. Where a leg of a report needs a module that is not built
+// yet (hampers/QC in M5, dispatch in M6), it degrades gracefully.
+
+// ── 1. Stock & batch age ────────────────────────────────────────────────────
+
+export interface RawStockRow {
+  batch_code: string;
+  flavour_code: string;
+  product_name: string;
+  vendor_code: string;
+  arrival_date: string;
+  best_before: string | null;
+  remaining_kg: number;
+  age_days: number;
+}
+
+export interface PackedStockRow {
+  sku: string;
+  remaining: number;
+}
+
+export async function getStockOverview(): Promise<{
+  raw: RawStockRow[];
+  packed: PackedStockRow[];
+}> {
+  const sql = getDb();
+  const raw = (await sql`
+    select b.batch_code, b.flavour_code, b.product_name, b.vendor_code,
+           b.arrival_date, b.best_before,
+           coalesce(sum(s.qty_kg), 0)::float8 as remaining_kg,
+           (current_date - b.arrival_date) as age_days
+    from batches b
+    join batch_stock s on s.batch_code = b.batch_code
+    where b.status = 'accepted'
+    group by b.batch_code, b.flavour_code, b.product_name, b.vendor_code,
+             b.arrival_date, b.best_before
+    having coalesce(sum(s.qty_kg), 0) > 0
+    order by age_days desc, b.batch_code
+  `) as RawStockRow[];
+
+  const packed = (await sql`
+    select sku, sum(qty)::int as remaining
+    from packed_stock
+    group by sku
+    having sum(qty) <> 0
+    order by sku
+  `) as PackedStockRow[];
+
+  return { raw, packed };
+}
+
+// ── 2. Alerts & flags ───────────────────────────────────────────────────────
+
+const ALERT_TYPES = [
+  "packing.loss_flagged",
+  "packing.fifo_skipped",
+  "inward.rejected",
+  "inward.held",
+  "qc.rejected",
+] as const;
+
+export interface AlertRow {
+  id: number;
+  ts: string;
+  type: string;
+  actor: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  payload: unknown;
+}
+
+export async function getAlerts(limit = 50): Promise<{
+  flags: AlertRow[];
+  pendingArrivals: number;
+}> {
+  const sql = getDb();
+  const lim = Math.min(Math.max(limit, 1), 200);
+  const flags = (await sql`
+    select id, ts, type, actor, entity_type, entity_id, payload
+    from events
+    where type = any(${ALERT_TYPES as unknown as string[]})
+    order by id desc
+    limit ${lim}
+  `) as AlertRow[];
+  const pending = (await sql`
+    select count(*)::int as n from batches where status = 'pending'
+  `) as { n: number }[];
+  return { flags, pendingArrivals: pending[0]?.n ?? 0 };
+}
+
+// ── 3. Daily output ─────────────────────────────────────────────────────────
+
+export interface DailyRow {
+  day: string;
+  registered: number;
+  accepted: number;
+  runs: number;
+  bags: number;
+}
+
+export async function getDailyOutput(days = 14): Promise<DailyRow[]> {
+  const sql = getDb();
+  const since = `${Math.min(Math.max(days, 1), 90)} days`;
+  const registered = (await sql`
+    select to_char(created_at::date, 'YYYY-MM-DD') as day, count(*)::int as n
+    from batches where created_at >= current_date - ${since}::interval
+    group by day
+  `) as { day: string; n: number }[];
+  const accepted = (await sql`
+    select to_char(decided_at::date, 'YYYY-MM-DD') as day, count(*)::int as n
+    from batches where status = 'accepted' and decided_at >= current_date - ${since}::interval
+    group by day
+  `) as { day: string; n: number }[];
+  const packing = (await sql`
+    select to_char(created_at::date, 'YYYY-MM-DD') as day,
+           count(*)::int as runs, coalesce(sum(bags_filled), 0)::int as bags
+    from packing_runs where created_at >= current_date - ${since}::interval
+    group by day
+  `) as { day: string; runs: number; bags: number }[];
+
+  const map = new Map<string, DailyRow>();
+  const ensure = (day: string) => {
+    if (!map.has(day)) map.set(day, { day, registered: 0, accepted: 0, runs: 0, bags: 0 });
+    return map.get(day)!;
+  };
+  for (const r of registered) ensure(r.day).registered = r.n;
+  for (const r of accepted) ensure(r.day).accepted = r.n;
+  for (const r of packing) {
+    const row = ensure(r.day);
+    row.runs = r.runs;
+    row.bags = r.bags;
+  }
+  return [...map.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
+}
+
+// ── 4. Trace search ─────────────────────────────────────────────────────────
+// Complaint -> packed SKU / run / batch -> vendor -> who packed. The hamper, QC
+// and dispatch legs arrive with M5/M6; until then this traces the stock-flow legs
+// that exist. Accepts a run code, a batch code, or a SKU.
+
+export interface TraceResult {
+  query: string;
+  found: boolean;
+  kind: "run" | "batch" | "sku" | null;
+  batches: {
+    batch_code: string;
+    flavour_code: string;
+    product_name: string;
+    vendor_code: string;
+    arrival_date: string;
+    best_before: string | null;
+    mfg_date: string | null;
+    status: string;
+    registered_by: string | null;
+  }[];
+  runs: {
+    run_code: string;
+    sku: string;
+    bags_filled: number;
+    loss_pct: string;
+    packed_by: string | null;
+    created_at: string;
+  }[];
+  note: string;
+}
+
+const PENDING_LEGS =
+  "Hamper, QC and dispatch legs will appear here once M5 (Hampers & QC) and M6 (Dispatch) are built.";
+
+export async function traceSearch(query: string): Promise<TraceResult> {
+  const q = query.trim();
+  const empty: TraceResult = { query: q, found: false, kind: null, batches: [], runs: [], note: PENDING_LEGS };
+  if (!q) return empty;
+  const sql = getDb();
+
+  // Collect batch codes relevant to the query, then fetch batches + runs for them.
+  let batchCodes: string[] = [];
+  let kind: TraceResult["kind"] = null;
+
+  const asRun = (await sql`
+    select primary_batch_code from packing_runs where run_code = ${q}
+  `) as { primary_batch_code: string }[];
+  if (asRun.length > 0) {
+    kind = "run";
+    const srcs = (await sql`
+      select distinct batch_code from packing_run_sources where run_code = ${q}
+    `) as { batch_code: string }[];
+    batchCodes = srcs.map((r) => r.batch_code);
+    if (batchCodes.length === 0) batchCodes = [asRun[0].primary_batch_code];
+  } else {
+    const asBatch = (await sql`select batch_code from batches where batch_code = ${q}`) as {
+      batch_code: string;
+    }[];
+    if (asBatch.length > 0) {
+      kind = "batch";
+      batchCodes = [q];
+    } else {
+      const asSku = (await sql`
+        select distinct pr.primary_batch_code as bc
+        from packing_runs pr where pr.sku = ${q}
+      `) as { bc: string }[];
+      if (asSku.length > 0) {
+        kind = "sku";
+        batchCodes = asSku.map((r) => r.bc);
+      }
+    }
+  }
+
+  if (batchCodes.length === 0) return empty;
+
+  const batches = (await sql`
+    select batch_code, flavour_code, product_name, vendor_code, arrival_date,
+           best_before, mfg_date, status, registered_by
+    from batches where batch_code = any(${batchCodes})
+    order by batch_code
+  `) as TraceResult["batches"];
+
+  const runs = (await sql`
+    select distinct pr.run_code, pr.sku, pr.bags_filled, pr.loss_pct, pr.packed_by, pr.created_at
+    from packing_runs pr
+    left join packing_run_sources prs on prs.run_code = pr.run_code
+    where pr.primary_batch_code = any(${batchCodes})
+       or prs.batch_code = any(${batchCodes})
+    order by pr.created_at desc
+  `) as TraceResult["runs"];
+
+  return { query: q, found: true, kind, batches, runs, note: PENDING_LEGS };
+}
