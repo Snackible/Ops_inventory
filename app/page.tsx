@@ -16,7 +16,7 @@ const MODULES = [
   { id: "M5", name: "Hampers & QC", track: "B", ready: false, href: null },
   { id: "M6", name: "Dispatch", track: "B", ready: false, href: null },
   { id: "M7", name: "Notifications & photos", track: "B", ready: false, href: null },
-  { id: "M8", name: "Admin views", track: "A", ready: false, href: null },
+  { id: "M8", name: "Admin views", track: "A", ready: true, href: "/admin" },
 ];
 
 async function loadEvents(): Promise<{ events: EventRow[]; dbReady: boolean }> {
