@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --app-bg: #faf5ea;
+  --panel-bg: #ffffff;
+  --panel-border: #f0e4cc;
+  --input-bg: #faf5ea;
+  --input-border: #e7d9bd;
+
+  --text-primary: #3a2f22;
+  --text-secondary: #5c5040;
+  --text-muted: #8a7a63;
+
+  --accent: #c4520a;
+  --accent-hover: #a3440a;
+  --accent-fg: #ffffff;
+  --accent-soft-bg: #fdecdc;
+  --accent-soft-fg: #a3440a;
+
+  --danger: #d64545;
+  --danger-soft-bg: #fbe4e4;
+  --ok: #2f8a4e;
+  --ok-soft-bg: #e3f3e8;
+  --warn: #b7791f;
+  --warn-soft-bg: #f8edd6;
+}
+
+.dark {
+  color-scheme: dark;
+  --app-bg: #14171a;
+  --panel-bg: #1c2024;
+  --panel-border: #2c3238;
+  --input-bg: #14171a;
+  --input-border: #2c3238;
+
+  --text-primary: #eef2f4;
+  --text-secondary: #c2cacf;
+  --text-muted: #8a969d;
+
+  --accent: #e2691f;
+  --accent-hover: #f0803a;
+  --accent-fg: #14171a;
+  --accent-soft-bg: #2a2018;
+  --accent-soft-fg: #f0a060;
+
+  --danger: #e86a6a;
+  --danger-soft-bg: #2e1d1d;
+  --ok: #5fb97e;
+  --ok-soft-bg: #1b2a20;
+  --warn: #d8a84a;
+  --warn-soft-bg: #2a2516;
+}
+
+body {
+  background: var(--app-bg);
+  color: var(--text-primary);
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+  top: 0;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  z-index: 50;
+}
+.skip-link:focus {
+  left: 0.5rem;
+  top: 0.5rem;
+}
+
+.card {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 0.9rem;
+}
