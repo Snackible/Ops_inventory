@@ -10,7 +10,8 @@ same thing. **Update it when you pick up or finish a module.** Full plan: `PLAN.
 
 | Module | What | Owner | Branch | Status |
 |---|---|---|---|---|
-| **M0 — Foundation** | Next.js app shell, Neon DB + migration runner, event log (`events`, `audit_log`), shared packed-stock contract, seed data, API conventions | Claude (for Aditi) | `main` | **Building now** |
+| **M0 — Foundation** | App shell, Neon DB + migrations, event log, packed-stock contract, seed | Claude (for Aditi) | `main` | ✅ Done (on `main`) |
+| **M2 — Master data** | `flavour_codes` (Appendix A) + suggest/confirm; live reads of Ratecard catalog, hamper presets, vendor sheet | Claude (for Aditi) | `m2-master-data` | **Building now → PR** |
 
 M0 is the base everyone branches off, so it lands on `main` directly. Everything
 after M0 should go on its own branch (`m1-login`, `m2-master-data`, …) and come
@@ -20,8 +21,9 @@ back as a PR, per PLAN.md section 9A rule 5.
 
 - **Track B, M1 (Login & roles):** mostly sheet + `pinVault.js` logic copied from
   OpsxB2B_Dashboard. Only needs M0 for the app shell wiring, which is nearly done.
-- Anyone reading **master data** or **packed stock**: use the contracts M0 ships
-  (`lib/packedStock.ts`, `lib/events.ts`) against the seed data, not real tables yet.
+- **Master data is being built (M2).** Once its PR merges, read flavours/vendors/
+  presets through `lib/flavourCodes.ts`, `lib/vendors.ts`, `lib/ratecard.ts`.
+- Anyone reading **packed stock**: use `lib/packedStock.ts` against the seed data.
 
 ## Ground rules (from PLAN.md 9A)
 

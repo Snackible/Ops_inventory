@@ -14,15 +14,41 @@ export function requireDatabaseUrl() {
   return url;
 }
 
-// Split a .sql file into individual statements. The M0 migrations use plain DDL
-// with no dollar-quoted bodies, so splitting on ';' after stripping -- comments
-// is enough. Keep migrations simple so this stays true.
+// Split a .sql file into individual statements. Strips whole-line -- comments,
+// then splits on ';' that are NOT inside a single-quoted string, so semicolons in
+// seed data (e.g. "Dip only; sticks come from a BS batch") don't break a statement.
+// Handles '' as an escaped quote. Does not support dollar-quoted bodies ($$...$$);
+// keep migrations to plain DDL + INSERTs so that stays unnecessary.
 export function splitStatements(sqlText) {
-  return sqlText
+  const text = sqlText
     .split("\n")
     .filter((line) => !line.trim().startsWith("--"))
-    .join("\n")
-    .split(";")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+    .join("\n");
+  const statements = [];
+  let cur = "";
+  let inStr = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      cur += ch;
+      if (ch === "'") {
+        if (text[i + 1] === "'") {
+          cur += "'";
+          i++;
+        } else {
+          inStr = false;
+        }
+      }
+    } else if (ch === "'") {
+      inStr = true;
+      cur += ch;
+    } else if (ch === ";") {
+      if (cur.trim()) statements.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) statements.push(cur.trim());
+  return statements;
 }

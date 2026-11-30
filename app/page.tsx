@@ -1,3 +1,4 @@
+import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { getCurrentUser } from "@/lib/session";
 import { listEvents, type EventRow } from "@/lib/events";
@@ -7,15 +8,15 @@ export const dynamic = "force-dynamic";
 // Module map shown on the home screen, so the team can see at a glance what is
 // built and what is still a placeholder. Flip `ready` as each module lands.
 const MODULES = [
-  { id: "M0", name: "Foundation", track: "A", ready: true },
-  { id: "M1", name: "Login & roles", track: "B", ready: false },
-  { id: "M2", name: "Master data", track: "A", ready: false },
-  { id: "M3", name: "Inward", track: "A", ready: false },
-  { id: "M4", name: "Packing", track: "A", ready: false },
-  { id: "M5", name: "Hampers & QC", track: "B", ready: false },
-  { id: "M6", name: "Dispatch", track: "B", ready: false },
-  { id: "M7", name: "Notifications & photos", track: "B", ready: false },
-  { id: "M8", name: "Admin views", track: "A", ready: false },
+  { id: "M0", name: "Foundation", track: "A", ready: true, href: null },
+  { id: "M1", name: "Login & roles", track: "B", ready: false, href: null },
+  { id: "M2", name: "Master data", track: "A", ready: true, href: "/master" },
+  { id: "M3", name: "Inward", track: "A", ready: false, href: null },
+  { id: "M4", name: "Packing", track: "A", ready: false, href: null },
+  { id: "M5", name: "Hampers & QC", track: "B", ready: false, href: null },
+  { id: "M6", name: "Dispatch", track: "B", ready: false, href: null },
+  { id: "M7", name: "Notifications & photos", track: "B", ready: false, href: null },
+  { id: "M8", name: "Admin views", track: "A", ready: false, href: null },
 ];
 
 async function loadEvents(): Promise<{ events: EventRow[]; dbReady: boolean }> {
@@ -52,24 +53,33 @@ export default async function Home() {
           Modules
         </h2>
         <div className="mt-2 grid grid-cols-2 gap-2">
-          {MODULES.map((m) => (
-            <div key={m.id} className="card p-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs text-[var(--text-muted)]">{m.id}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    m.ready
-                      ? "bg-[var(--ok-soft-bg)] text-[var(--ok)]"
-                      : "bg-[var(--panel-border)] text-[var(--text-muted)]"
-                  }`}
-                >
-                  {m.ready ? "ready" : "todo"}
-                </span>
+          {MODULES.map((m) => {
+            const body = (
+              <div className="card h-full p-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs text-[var(--text-muted)]">{m.id}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      m.ready
+                        ? "bg-[var(--ok-soft-bg)] text-[var(--ok)]"
+                        : "bg-[var(--panel-border)] text-[var(--text-muted)]"
+                    }`}
+                  >
+                    {m.ready ? "ready" : "todo"}
+                  </span>
+                </div>
+                <div className="mt-1 text-sm font-medium">{m.name}</div>
+                <div className="text-xs text-[var(--text-muted)]">Track {m.track}</div>
               </div>
-              <div className="mt-1 text-sm font-medium">{m.name}</div>
-              <div className="text-xs text-[var(--text-muted)]">Track {m.track}</div>
-            </div>
-          ))}
+            );
+            return m.href ? (
+              <Link key={m.id} href={m.href} className="block">
+                {body}
+              </Link>
+            ) : (
+              <div key={m.id}>{body}</div>
+            );
+          })}
         </div>
       </section>
 
