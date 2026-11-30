@@ -63,6 +63,12 @@ M0 Foundation ──┬─ M1 Login & roles ─┬─ M3 Inward ─ M4 Packing �
 4. Build against the seed data so you're not blocked on upstream modules.
 5. One module = one branch = one PR.
 
+## Deploying to Vercel
+
+Standard Next.js app — Vercel auto-detects it. Set the environment variables in
+the Vercel project (the repo holds no secrets). Full checklist and gotchas:
+**[DEPLOY.md](DEPLOY.md)**.
+
 ## Security (repo is public)
 
 No keys, `.env` files, vendor details or real data in git (`.gitignore` enforces
