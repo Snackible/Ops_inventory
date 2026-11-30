@@ -15,7 +15,8 @@ same thing. **Update it when you pick up or finish a module.** Full plan: `PLAN.
 | **M3 — Inward** | Bulk lots, batch codes, admin arrival check, raw-stock ledger | Claude (for Aditi) | `main` | ✅ Merged (#4) |
 | **M4 — Packing** | Packing runs, soft FIFO, loss flag, writes packed stock | Claude (for Aditi) | `main` | ✅ Merged (#3) |
 | **M8 — Admin views** | Stock & batch age, trace search, alerts & flags, daily output (read-only) | Claude (for Aditi) | `main` | ✅ Merged (#5) |
-| **M5 — Hampers & QC** | Hamper batches from presets, carton FIFO, QC queue with sample + contents-match, reject → packer | Claude (for Aditi) | `m5-hampers` | **Building now → PR** |
+| **M5 — Hampers & QC** | Hamper batches, carton FIFO, QC queue | Claude (for Aditi) | `main` | ✅ Merged (#8) |
+| **M6 — Dispatch** | Admin logs dispatch of approved hampers + loose cartons; cartons off packed stock | Claude (for Aditi) | `m6-dispatch` | **Building now → PR** |
 | **M1 — Login & roles** | Sign-in vs shared logins sheet (pinVault), Ops roles tab, sessions, replaces the session stub | Claude (for Aditi) | `m1-login` | **Building now → PR** |
 
 M0 is the base everyone branches off, so it lands on `main` directly. Everything
@@ -25,7 +26,6 @@ back as a PR, per PLAN.md section 9A rule 5.
 ## Safe to start now (don't wait for me)
 
 All of **Track B** is open and unblocked — Track A is merged and provides what it needs:
-- **M6 (Dispatch)** — QC-approved hampers + loose cartons off packed stock.
 
 Reference while building: flavours/vendors/presets via `lib/flavourCodes.ts`, `lib/vendors.ts`, `lib/ratecard.ts`; inward batches via `lib/batches.ts`; packing via `lib/packing.ts`.
 

@@ -14,7 +14,7 @@ const MODULES = [
   { id: "M3", name: "Inward", track: "A", ready: true, href: "/inward" },
   { id: "M4", name: "Packing", track: "A", ready: true, href: "/pack" },
   { id: "M5", name: "Hampers & QC", track: "B", ready: true, href: "/hampers" },
-  { id: "M6", name: "Dispatch", track: "B", ready: false, href: null },
+  { id: "M6", name: "Dispatch", track: "B", ready: true, href: "/dispatch" },
   { id: "M7", name: "Notifications & photos", track: "B", ready: true, href: null },
   { id: "M8", name: "Admin views", track: "A", ready: true, href: "/admin" },
 ];
