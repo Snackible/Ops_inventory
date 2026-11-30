@@ -20,9 +20,8 @@ async function post(url: string, body: unknown) {
   return json.data;
 }
 
-const field =
-  "w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
-const label = "text-xs font-medium text-[var(--text-muted)]";
+const field = "field";
+const label = "field-label";
 
 export default function LoginForm({ configured }: { configured: boolean }) {
   const [panel, setPanel] = useState<Panel>("signin");
@@ -76,10 +75,16 @@ export default function LoginForm({ configured }: { configured: boolean }) {
 
   return (
     <div className="w-full max-w-sm">
-      <div className="mb-6 text-center">
+      <div className="mb-7 flex flex-col items-center text-center">
+        <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-[13px] bg-[var(--accent)] shadow-[var(--shadow-md)]">
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="var(--accent-fg)" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round">
+            <path d="M4 8 12 4l8 4v8l-8 4-8-4z" />
+            <path d="M4 8l8 4 8-4M12 12v8" />
+          </svg>
+        </span>
         <h1 className="text-xl font-semibold tracking-tight">Ops Inventory</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          {configured ? "Sign in to continue" : "Dev sign-in (logins sheet not configured)"}
+          {configured ? "Sign in to continue" : "Dev sign-in · logins sheet not configured"}
         </p>
       </div>
 
@@ -124,7 +129,7 @@ export default function LoginForm({ configured }: { configured: boolean }) {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+            className="btn btn-primary w-full"
           >
             {busy ? "Signing in…" : "Sign in"}
           </button>
@@ -159,7 +164,7 @@ export default function LoginForm({ configured }: { configured: boolean }) {
             <span className={label}>Master password</span>
             <input className={field} type="password" value={masterPassword} onChange={(e) => setMasterPassword(e.target.value)} required />
           </label>
-          <button type="submit" disabled={busy} className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50">
+          <button type="submit" disabled={busy} className="btn btn-primary w-full">
             {busy ? "Adding…" : "Add user"}
           </button>
         </form>
@@ -185,7 +190,7 @@ export default function LoginForm({ configured }: { configured: boolean }) {
             <span className={label}>Your reset-admin password</span>
             <input className={field} type="password" value={resetAdminPassword} onChange={(e) => setResetAdminPassword(e.target.value)} required />
           </label>
-          <button type="submit" disabled={busy} className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50">
+          <button type="submit" disabled={busy} className="btn btn-primary w-full">
             {busy ? "Resetting…" : "Reset password"}
           </button>
         </form>

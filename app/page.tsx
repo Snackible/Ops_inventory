@@ -1,28 +1,39 @@
 import Link from "next/link";
+import {
+  Stack,
+  UserCircle,
+  Database,
+  Package,
+  Cube,
+  Gift,
+  Truck,
+  BellSimple,
+  ChartBar,
+  WarningCircle,
+  ArrowRight,
+} from "@phosphor-icons/react/dist/ssr";
+import type { Icon } from "@phosphor-icons/react";
 import AppShell from "@/components/AppShell";
 import { getCurrentUser } from "@/lib/session";
 import { listEvents, type EventRow } from "@/lib/events";
 
 export const dynamic = "force-dynamic";
 
-// Module map shown on the home screen, so the team can see at a glance what is
-// built and what is still a placeholder. Flip `ready` as each module lands.
-const MODULES = [
-  { id: "M0", name: "Foundation", track: "A", ready: true, href: null },
-  { id: "M1", name: "Login & roles", track: "B", ready: true, href: null },
-  { id: "M2", name: "Master data", track: "A", ready: true, href: "/master" },
-  { id: "M3", name: "Inward", track: "A", ready: true, href: "/inward" },
-  { id: "M4", name: "Packing", track: "A", ready: true, href: "/pack" },
-  { id: "M5", name: "Hampers & QC", track: "B", ready: true, href: "/hampers" },
-  { id: "M6", name: "Dispatch", track: "B", ready: true, href: "/dispatch" },
-  { id: "M7", name: "Notifications & photos", track: "B", ready: true, href: null },
-  { id: "M8", name: "Admin views", track: "A", ready: true, href: "/admin" },
+const MODULES: { id: string; name: string; track: "A" | "B"; ready: boolean; href: string | null; Icon: Icon }[] = [
+  { id: "M0", name: "Foundation", track: "A", ready: true, href: null, Icon: Stack },
+  { id: "M1", name: "Login & roles", track: "B", ready: true, href: null, Icon: UserCircle },
+  { id: "M2", name: "Master data", track: "A", ready: true, href: "/master", Icon: Database },
+  { id: "M3", name: "Inward", track: "A", ready: true, href: "/inward", Icon: Package },
+  { id: "M4", name: "Packing", track: "A", ready: true, href: "/pack", Icon: Cube },
+  { id: "M5", name: "Hampers & QC", track: "B", ready: true, href: "/hampers", Icon: Gift },
+  { id: "M6", name: "Dispatch", track: "B", ready: true, href: "/dispatch", Icon: Truck },
+  { id: "M7", name: "Notifications & photos", track: "B", ready: true, href: null, Icon: BellSimple },
+  { id: "M8", name: "Admin views", track: "A", ready: true, href: "/admin", Icon: ChartBar },
 ];
 
 async function loadEvents(): Promise<{ events: EventRow[]; dbReady: boolean }> {
   try {
-    const events = await listEvents({ limit: 8 });
-    return { events, dbReady: true };
+    return { events: await listEvents({ limit: 8 }), dbReady: true };
   } catch {
     return { events: [], dbReady: false };
   }
@@ -31,45 +42,57 @@ async function loadEvents(): Promise<{ events: EventRow[]; dbReady: boolean }> {
 export default async function Home() {
   const user = await getCurrentUser();
   const { events, dbReady } = await loadEvents();
+  const first = user.displayName.split(" ")[0];
 
   return (
     <AppShell user={user}>
-      <h1 className="text-2xl font-semibold tracking-tight">Operations</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Foundation is live. Modules below fill in as the team builds them.
-      </p>
+      <header>
+        <p className="eyebrow">Operations</p>
+        <h1 className="mt-1 text-[1.75rem] font-semibold leading-tight tracking-tight">
+          Welcome back, {first}
+        </h1>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          The floor, from bulk lot to dispatch, in one place.
+        </p>
+      </header>
 
       {!dbReady && (
-        <div className="mt-5 rounded-xl border border-[var(--warn)] bg-[var(--warn-soft-bg)] p-4 text-sm text-[var(--text-secondary)]">
-          <strong className="text-[var(--warn)]">Database not connected.</strong>{" "}
-          Copy <code>.env.example</code> to <code>.env.local</code>, set{" "}
-          <code>DATABASE_URL</code>, then run <code>npm run db:migrate</code> and{" "}
-          <code>npm run db:seed</code>.
+        <div className="mt-5 flex gap-3 rounded-[14px] border border-[var(--warn)] bg-[var(--warn-soft-bg)] p-4">
+          <WarningCircle size={20} weight="fill" className="mt-0.5 shrink-0 text-[var(--warn)]" />
+          <p className="text-sm text-[var(--text-secondary)]">
+            <span className="font-semibold text-[var(--warn)]">Database not connected.</span> Set{" "}
+            <code className="rounded bg-[var(--app-bg-tint)] px-1 py-0.5 text-xs">DATABASE_URL</code>, then run{" "}
+            <code className="rounded bg-[var(--app-bg-tint)] px-1 py-0.5 text-xs">npm run db:migrate</code>.
+          </p>
         </div>
       )}
 
-      <section className="mt-6">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Modules
-        </h2>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+      <section className="mt-7">
+        <h2 className="eyebrow">Modules</h2>
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {MODULES.map((m) => {
             const body = (
-              <div className="card h-full p-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-[var(--text-muted)]">{m.id}</span>
+              <div className={`${m.href ? "card-link" : "card"} flex h-full flex-col gap-3 p-3.5`}>
+                <div className="flex items-start justify-between">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                      m.ready
-                        ? "bg-[var(--ok-soft-bg)] text-[var(--ok)]"
-                        : "bg-[var(--panel-border)] text-[var(--text-muted)]"
+                    className={`flex h-9 w-9 items-center justify-center rounded-[10px] ${
+                      m.href ? "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-fg)]" : "bg-[var(--app-bg-tint)] text-[var(--text-muted)]"
                     }`}
                   >
+                    <m.Icon size={19} weight="duotone" />
+                  </span>
+                  <span className={`badge ${m.ready ? "badge-ok" : "badge-muted"}`}>
                     {m.ready ? "ready" : "todo"}
                   </span>
                 </div>
-                <div className="mt-1 text-sm font-medium">{m.name}</div>
-                <div className="text-xs text-[var(--text-muted)]">Track {m.track}</div>
+                <div>
+                  <div className="text-sm font-medium leading-snug">{m.name}</div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                    <span className="font-mono">{m.id}</span>
+                    <span className="h-0.5 w-0.5 rounded-full bg-[var(--text-faint)]" />
+                    Track {m.track}
+                  </div>
+                </div>
               </div>
             );
             return m.href ? (
@@ -83,26 +106,38 @@ export default async function Home() {
         </div>
       </section>
 
-      <section className="mt-6">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Recent activity
-        </h2>
+      <section className="mt-7">
+        <div className="flex items-center justify-between">
+          <h2 className="eyebrow">Recent activity</h2>
+          {dbReady && events.length > 0 && (
+            <Link
+              href="/admin/alerts"
+              className="flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--accent)]"
+            >
+              Alerts <ArrowRight size={12} weight="bold" />
+            </Link>
+          )}
+        </div>
         {dbReady && events.length === 0 && (
           <p className="mt-2 text-sm text-[var(--text-muted)]">
-            No events yet. Run <code>npm run db:seed</code> for demo data.
+            No activity yet. Register a lot in Inward to begin.
           </p>
         )}
-        <ul className="mt-2 space-y-1.5">
-          {events.map((e) => (
-            <li key={e.id} className="card flex items-center justify-between px-3 py-2 text-sm">
-              <span>
+        <ul className="mt-3 overflow-hidden rounded-[14px] border border-[var(--panel-border)] bg-[var(--panel-bg)] shadow-[var(--shadow-sm)]">
+          {events.map((e, i) => (
+            <li
+              key={e.id}
+              className={`flex items-center justify-between px-3.5 py-2.5 text-sm ${
+                i > 0 ? "border-t border-[var(--panel-border)]" : ""
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
                 <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{e.type}</span>
-                {e.entity_id && (
-                  <span className="ml-2 text-[var(--text-muted)]">{e.entity_id}</span>
-                )}
+                {e.entity_id && <span className="truncate text-[var(--text-secondary)]">{e.entity_id}</span>}
               </span>
-              <time className="text-xs text-[var(--text-muted)]">
-                {new Date(e.ts).toLocaleString()}
+              <time className="shrink-0 text-xs text-[var(--text-muted)]">
+                {new Date(e.ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
               </time>
             </li>
           ))}
