@@ -1,0 +1,171 @@
+import { getDb } from "./db";
+import type { Role } from "./session";
+
+// M7 Notifications: turn events (M0) into notifications aimed at a person or a
+// role, and serve each user the ones meant for them. Modules never call this
+// directly — they emit events; the rules below decide who hears about them. That
+// way the notification policy changes here without touching any other module.
+
+export interface NotificationRow {
+  id: number;
+  created_at: string;
+  recipient: string | null;
+  recipient_role: string | null;
+  type: string;
+  title: string;
+  body: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  read_at: string | null;
+}
+
+interface EventRow {
+  id: number;
+  type: string;
+  actor: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  payload: Record<string, unknown> | null;
+}
+
+type Target = { role: Role } | { username: string };
+
+interface Rule {
+  title: string;
+  body?: (e: EventRow) => string;
+  targets: (e: EventRow) => Target[];
+}
+
+const admins: Target[] = [{ role: "admin" }];
+const actorAnd = (e: EventRow, ...extra: Target[]): Target[] =>
+  e.actor ? [{ username: e.actor }, ...extra] : extra;
+
+// Notification policy (PLAN.md section 5). Event types with no rule are ignored.
+const RULES: Record<string, Rule> = {
+  "arrival.pending": {
+    title: "Lot awaiting check",
+    body: (e) => `${e.entity_id} needs an arrival check`,
+    targets: () => admins,
+  },
+  "inward.rejected": {
+    title: "Lot rejected",
+    body: (e) => `${e.entity_id} was rejected`,
+    targets: (e) => actorAnd(e, { role: "admin" }),
+  },
+  "inward.held": {
+    title: "Lot held",
+    body: (e) => `${e.entity_id} was put on hold`,
+    targets: (e) => actorAnd(e),
+  },
+  "packing.loss_flagged": {
+    title: "High packing loss",
+    body: (e) => `${e.entity_id}: ${(e.payload?.lossPct as number) ?? "?"}% loss`,
+    targets: () => admins,
+  },
+  "packing.fifo_skipped": {
+    title: "FIFO skipped",
+    body: (e) => `${e.entity_id} packed out of order`,
+    targets: () => admins,
+  },
+  "hamper.submitted": {
+    title: "Hamper batch to check",
+    body: (e) => `${e.entity_id} is ready for QC`,
+    targets: () => [{ role: "qc" }],
+  },
+  "qc.approved": {
+    title: "Hampers approved",
+    body: (e) => `${e.entity_id} passed QC`,
+    targets: (e) => actorAnd(e, { role: "admin" }),
+  },
+  "qc.rejected": {
+    title: "Hampers rejected",
+    body: (e) => `${e.entity_id} was sent back by QC`,
+    targets: (e) => actorAnd(e, { role: "admin" }),
+  },
+  "dispatch.logged": {
+    title: "Dispatch logged",
+    body: (e) => `${e.entity_id} left the building`,
+    targets: () => admins,
+  },
+};
+
+/**
+ * Catch up: turn every event newer than the cursor into notifications. Cheap and
+ * idempotent via the cursor. Called when the bell is read and can also be run
+ * from a schedule. Returns how many notifications it created.
+ */
+export async function processNewEvents(): Promise<number> {
+  const sql = getDb();
+  const cur = (await sql`select last_event_id from notification_cursor where id = 1`) as {
+    last_event_id: number;
+  }[];
+  const since = cur[0]?.last_event_id ?? 0;
+
+  const events = (await sql`
+    select id, type, actor, entity_type, entity_id, payload
+    from events where id > ${since}
+    order by id asc limit 500
+  `) as EventRow[];
+  if (events.length === 0) return 0;
+
+  let created = 0;
+  for (const e of events) {
+    const rule = RULES[e.type];
+    if (rule) {
+      const body = rule.body ? rule.body(e) : null;
+      for (const t of rule.targets(e)) {
+        const recipient = "username" in t ? t.username : null;
+        const recipientRole = "role" in t ? t.role : null;
+        await sql`
+          insert into notifications (recipient, recipient_role, type, title, body, entity_type, entity_id, source_event_id)
+          values (${recipient}, ${recipientRole}, ${e.type}, ${rule.title}, ${body}, ${e.entity_type}, ${e.entity_id}, ${e.id})
+        `;
+        created += 1;
+      }
+    }
+  }
+  const maxId = events[events.length - 1].id;
+  await sql`update notification_cursor set last_event_id = ${maxId} where id = 1`;
+  return created;
+}
+
+/** The notifications for a user: those aimed at them by name or by their role. */
+export async function listForUser(
+  user: { username: string; role: Role },
+  limit = 50,
+): Promise<{ items: NotificationRow[]; unread: number }> {
+  const sql = getDb();
+  const lim = Math.min(Math.max(limit, 1), 200);
+  const items = (await sql`
+    select id, created_at, recipient, recipient_role, type, title, body,
+           entity_type, entity_id, read_at
+    from notifications
+    where recipient = ${user.username} or recipient_role = ${user.role}
+    order by created_at desc
+    limit ${lim}
+  `) as NotificationRow[];
+  const unread = items.filter((n) => !n.read_at).length;
+  return { items, unread };
+}
+
+export async function markRead(
+  user: { username: string; role: Role },
+  opts: { ids?: number[]; all?: boolean },
+): Promise<void> {
+  const sql = getDb();
+  if (opts.all) {
+    await sql`
+      update notifications set read_at = now()
+      where read_at is null and (recipient = ${user.username} or recipient_role = ${user.role})
+    `;
+    return;
+  }
+  if (opts.ids && opts.ids.length > 0) {
+    await sql`
+      update notifications set read_at = now()
+      where read_at is null
+        and id = any(${opts.ids})
+        and (recipient = ${user.username} or recipient_role = ${user.role})
+    `;
+  }
+}

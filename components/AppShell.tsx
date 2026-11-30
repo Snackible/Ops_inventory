@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Role } from "@/lib/session";
+import NotificationBell from "./NotificationBell";
 
 // Phone-first shell: a top bar with the signed-in user and a bottom tab bar.
 // Tabs are role-aware — once M1 provides the real role, operators, QC and admin
@@ -47,6 +48,7 @@ export default function AppShell({
             Ops Inventory
           </Link>
           <span className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
+            <NotificationBell />
             {user.displayName}
             <span className="rounded-full bg-[var(--accent-soft-bg)] px-2 py-0.5 text-xs font-medium capitalize text-[var(--accent-soft-fg)]">
               {user.role}

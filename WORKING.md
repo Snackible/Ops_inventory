@@ -24,7 +24,6 @@ back as a PR, per PLAN.md section 9A rule 5.
 
 All of **Track B** is open and unblocked — Track A is merged and provides what it needs:
 - **M1 (Login & roles)** — sheet + `pinVault.js` logic from OpsxB2B_Dashboard; replaces the `lib/session.ts` stub.
-- **M7 (Notifications & photos)** — reads the event log (`listEvents`), uploads photos to the Shared Drive.
 - **M5 (Hampers & QC)** — takes packed bags via `lib/packedStock.ts` (`takePackedStock`, `getOldestPackedRun`), box presets via `lib/ratecard.ts`.
 - **M6 (Dispatch)** — QC-approved hampers + loose cartons off packed stock.
 
