@@ -39,21 +39,31 @@ export default async function InwardPage() {
 
   return (
     <AppShell user={user}>
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Inward</h1>
-        {user.role === "admin" && (
-          <Link
-            href="/inward/pending"
-            className="rounded-lg bg-[var(--accent-soft-bg)] px-3 py-1.5 text-xs font-medium text-[var(--accent-soft-fg)]"
-          >
-            Arrival checks{pendingCount ? ` (${pendingCount})` : ""}
-          </Link>
-        )}
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">Inward</h1>
       <p className="mt-1 text-sm text-[var(--text-muted)]">
         Register a bulk lot. It gets a batch code and waits for the admin check
         before it can be packed.
       </p>
+
+      {user.role === "admin" && (
+        <Link
+          href="/inward/pending"
+          className={`mt-4 flex items-center justify-between rounded-xl border px-4 py-3 transition hover:opacity-90 ${
+            pendingCount
+              ? "border-[var(--warn)] bg-[var(--warn-soft-bg)] text-[var(--warn)]"
+              : "border-[var(--panel-border)] bg-[var(--panel-bg)] text-[var(--text-secondary)]"
+          }`}
+        >
+          <span className="text-sm font-semibold">
+            {pendingCount
+              ? `${pendingCount} lot${pendingCount === 1 ? "" : "s"} awaiting arrival check`
+              : "Arrival checks — nothing waiting"}
+          </span>
+          <span aria-hidden className="text-lg leading-none">
+            →
+          </span>
+        </Link>
+      )}
 
       <div className="mt-5">
         <InwardForm
