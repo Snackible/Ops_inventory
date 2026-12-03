@@ -17,7 +17,7 @@ import { listEvents, type EventRow } from "@/lib/events";
 import { getOpenBatches } from "@/lib/batches";
 import { listHampers } from "@/lib/hampers";
 import { getDispatchableHampers } from "@/lib/dispatch";
-import { getAlerts } from "@/lib/admin";
+import { getAlerts, getAnalytics, type AnalyticsSummary } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -97,10 +97,35 @@ async function loadDashboard(): Promise<{ counts: Counts; events: EventRow[]; db
   }
 }
 
-export default async function Home() {
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+function daysAgoStr(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string; to?: string }>;
+}) {
   const user = await getCurrentUser();
   const { counts, events, dbReady } = await loadDashboard();
   const first = user.displayName.split(" ")[0];
+
+  const sp = await searchParams;
+  const from = sp.from || daysAgoStr(7);
+  const to = sp.to || todayStr();
+  let analytics: AnalyticsSummary | null = null;
+  if (dbReady) {
+    try {
+      analytics = await getAnalytics(from, to);
+    } catch {
+      analytics = null;
+    }
+  }
 
   const actions: Action[] = [
     {
@@ -108,7 +133,7 @@ export default async function Home() {
       label: "Inward",
       desc: "Register arrivals, accept or hold lots",
       Icon: Package,
-      roles: ["operator", "admin"],
+      roles: ["operator", "qc", "admin"],
       count: counts.pendingArrivals,
       unit: "to decide",
       tone: "warn",
@@ -193,6 +218,87 @@ export default async function Home() {
           </p>
         </div>
       )}
+
+      <section className="mt-7">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="eyebrow">Analytics</h2>
+          <div className="flex gap-1.5 text-xs">
+            {[
+              { label: "Today", from: todayStr(), to: todayStr() },
+              { label: "7 days", from: daysAgoStr(7), to: todayStr() },
+              { label: "30 days", from: daysAgoStr(30), to: todayStr() },
+            ].map((p) => (
+              <Link
+                key={p.label}
+                href={`/?from=${p.from}&to=${p.to}`}
+                className={`rounded-full px-2.5 py-1 ${
+                  from === p.from && to === p.to
+                    ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                    : "bg-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {p.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        <form method="get" className="mt-2.5 flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">From</span>
+            <input
+              type="date"
+              name="from"
+              defaultValue={from}
+              max={to}
+              className="rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 py-1.5 text-xs"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">To</span>
+            <input
+              type="date"
+              name="to"
+              defaultValue={to}
+              max={todayStr()}
+              className="rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 py-1.5 text-xs"
+            />
+          </label>
+          <button className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)]">
+            Apply
+          </button>
+        </form>
+
+        {!dbReady ? (
+          <p className="mt-3 text-sm text-[var(--text-muted)]">Database not connected.</p>
+        ) : !analytics ? (
+          <p className="mt-3 text-sm text-[var(--text-muted)]">Couldn&apos;t load analytics for this range.</p>
+        ) : (
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {[
+              { label: "Lots registered", value: analytics.inward.registered, unit: `${analytics.inward.kgReceived.toFixed(0)} kg` },
+              { label: "Lots accepted", value: analytics.inward.accepted, unit: `${analytics.inward.held} held · ${analytics.inward.rejected} rejected` },
+              { label: "Packing runs", value: analytics.packing.runs, unit: `${analytics.packing.bagsFilled} bags filled` },
+              { label: "Avg. pack loss", value: `${analytics.packing.avgLossPct.toFixed(2)}%`, unit: `${analytics.packing.lossFlagged} flagged` },
+              { label: "Hampers submitted", value: analytics.hampers.submitted, unit: "to QC" },
+              {
+                label: "QC pass rate",
+                value: analytics.hampers.qcPassRate === null ? "—" : `${analytics.hampers.qcPassRate.toFixed(0)}%`,
+                unit: `${analytics.hampers.approved} approved · ${analytics.hampers.rejected} rejected`,
+              },
+              { label: "Dispatches", value: analytics.dispatch.count, unit: "logged" },
+            ].map((m) => (
+              <div key={m.label} className="card p-3.5">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)]">
+                  {m.label}
+                </div>
+                <div className="mt-1 text-xl font-semibold tracking-tight">{m.value}</div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{m.unit}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="mt-7">
         <h2 className="eyebrow">What you can do</h2>

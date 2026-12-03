@@ -22,6 +22,7 @@ export interface Batch {
   best_before: string | null;
   po_ref: string | null;
   label_photo_url: string | null;
+  invoice_url: string | null;
   status: BatchStatus;
   registered_by: string | null;
   decided_by: string | null;
@@ -36,7 +37,7 @@ export async function listBatches(status?: BatchStatus, limit = 100): Promise<Ba
   return (await sql`
     select id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
     from batches
@@ -51,7 +52,7 @@ export async function getBatch(batchCode: string): Promise<Batch | null> {
   const rows = (await sql`
     select id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
     from batches where batch_code = ${batchCode}
@@ -70,6 +71,7 @@ export async function registerBatch(input: {
   mfgDate?: string | null;
   bestBefore?: string | null;
   poRef?: string | null;
+  invoiceUrl?: string | null;
   registeredBy?: string | null;
 }): Promise<Batch> {
   if (!(input.quantityKg > 0)) throw new Error("quantityKg must be positive");
@@ -82,16 +84,16 @@ export async function registerBatch(input: {
   const rows = (await sql`
     insert into batches (
       batch_code, seq, flavour_code, product_name, vendor_code, quantity_kg,
-      mfg_date, arrival_date, best_before, po_ref, registered_by
+      mfg_date, arrival_date, best_before, po_ref, invoice_url, registered_by
     ) values (
       ${batchCode}, ${seq}, ${input.flavourCode.toUpperCase()}, ${input.productName},
       ${input.vendorCode}, ${input.quantityKg}, ${input.mfgDate ?? null},
       ${input.arrivalDate}, ${input.bestBefore ?? null}, ${input.poRef ?? null},
-      ${input.registeredBy ?? null}
+      ${input.invoiceUrl ?? null}, ${input.registeredBy ?? null}
     )
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
   `) as Batch[];
@@ -144,7 +146,7 @@ export async function decideBatch(input: {
     where batch_code = ${input.batchCode}
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
   `) as Batch[];

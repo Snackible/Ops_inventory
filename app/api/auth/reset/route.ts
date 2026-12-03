@@ -1,6 +1,7 @@
 import { resetPassword } from "@/lib/auth";
 import { isAuthConfigured } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { logEventSafe, EVENT_TYPES } from "@/lib/events";
 
 // POST /api/auth/reset  { username, newPassword, resetAdminPassword }
 // Gated by a reset-admin's own password (an admin with a mark in the Reset cell).
@@ -17,6 +18,13 @@ export async function POST(req: Request) {
         username: b.username,
         newPassword: b.newPassword,
         resetAdminPassword: b.resetAdminPassword,
+      });
+      await logEventSafe({
+        type: EVENT_TYPES.AUTH_PASSWORD_RESET,
+        module: "m1",
+        actor: result.username,
+        entityType: "user",
+        entityId: result.username,
       });
       return ok({ user: result });
     } catch (e) {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import InwardForm from "@/components/InwardForm";
 import RecentLots from "@/components/RecentLots";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
 import { listFlavourCodes } from "@/lib/flavourCodes";
 import { getVendors } from "@/lib/vendors";
 import { listBatches, type Batch } from "@/lib/batches";
@@ -36,7 +36,7 @@ export default async function InwardPage() {
         before it can be packed.
       </p>
 
-      {user.role === "admin" && (
+      {can(user, "admin", "qc") && (
         <Link
           href="/inward/pending"
           className={`mt-4 flex items-center justify-between rounded-xl border px-4 py-3 transition hover:opacity-90 ${

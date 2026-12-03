@@ -12,6 +12,12 @@ import { getDb } from "./db";
 // Known event types emitted across the app (from PLAN.md section 5). The column
 // is free text, so a module may add its own — keep the `area.verb` shape.
 export const EVENT_TYPES = {
+  AUTH_LOGIN: "auth.login",
+  AUTH_LOGIN_FAILED: "auth.login_failed",
+  AUTH_LOGOUT: "auth.logout",
+  AUTH_REGISTERED: "auth.registered",
+  AUTH_PASSWORD_RESET: "auth.password_reset",
+  VENDOR_CREATED: "vendor.created",
   INWARD_REGISTERED: "inward.registered",
   INWARD_ACCEPTED: "inward.accepted",
   INWARD_HELD: "inward.held",
@@ -70,6 +76,16 @@ export async function logEvent(e: LogEventInput): Promise<number> {
   return rows[0].id;
 }
 
+/** Same as logEvent, but swallows errors — for call sites (auth) that must not
+ *  fail just because the event log's database happens to be unreachable. */
+export async function logEventSafe(e: LogEventInput): Promise<void> {
+  try {
+    await logEvent(e);
+  } catch {
+    // best-effort logging only
+  }
+}
+
 /**
  * Read recent events, newest first. M7 polls with `sinceId` to pick up only what
  * it has not seen yet.
@@ -77,6 +93,10 @@ export async function logEvent(e: LogEventInput): Promise<number> {
 export async function listEvents(opts?: {
   sinceId?: number;
   type?: string | null;
+  /** Inclusive start of a `ts` range — a date (`2026-01-01`) or timestamp. */
+  from?: string | null;
+  /** Inclusive end of a `ts` range. */
+  to?: string | null;
   limit?: number;
 }): Promise<EventRow[]> {
   const sql = getDb();
@@ -86,6 +106,8 @@ export async function listEvents(opts?: {
     from events
     where id > ${opts?.sinceId ?? 0}
       and (${opts?.type ?? null}::text is null or type = ${opts?.type ?? null})
+      and (${opts?.from ?? null}::timestamptz is null or ts >= ${opts?.from ?? null}::timestamptz)
+      and (${opts?.to ?? null}::timestamptz is null or ts <= ${opts?.to ?? null}::timestamptz)
     order by id desc
     limit ${limit}
   `) as EventRow[];

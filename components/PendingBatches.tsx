@@ -77,6 +77,18 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
             {b.po_ref && ` · PO ${b.po_ref}`}
             {b.registered_by && ` · registered by ${b.registered_by}`}
           </div>
+          {b.invoice_url ? (
+            <a
+              href={b.invoice_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-block text-xs text-[var(--accent-soft-fg)] underline"
+            >
+              View invoice
+            </a>
+          ) : (
+            <div className="mt-1 text-xs text-[var(--warn)]">No invoice uploaded</div>
+          )}
           {b.status === "held" && b.decision_note && (
             <div className="mt-2 rounded-lg border border-[var(--warn)] bg-[var(--warn-soft-bg)] px-3 py-1.5 text-xs text-[var(--warn)]">
               Held: {b.decision_note}

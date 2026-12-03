@@ -1,6 +1,7 @@
 import { verifyLogin } from "@/lib/auth";
 import { createSession, isAuthConfigured, type Role } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { logEventSafe, EVENT_TYPES } from "@/lib/events";
 
 // POST /api/auth/login
 //   configured: { username, password }  -> verify against the shared sheet
@@ -15,6 +16,14 @@ export async function POST(req: Request) {
       if (!["operator", "qc", "admin"].includes(role)) return fail("Pick a role (dev sign-in)");
       const user = { username: b.username.trim() || "dev", displayName: b.username.trim() || "Dev User", role };
       await createSession(user);
+      await logEventSafe({
+        type: EVENT_TYPES.AUTH_LOGIN,
+        module: "m1",
+        actor: user.username,
+        entityType: "user",
+        entityId: user.username,
+        payload: { role: user.role, dev: true },
+      });
       return ok({ user, dev: true });
     }
 
@@ -22,9 +31,26 @@ export async function POST(req: Request) {
     try {
       const user = await verifyLogin(b.username, b.password);
       await createSession(user);
+      await logEventSafe({
+        type: EVENT_TYPES.AUTH_LOGIN,
+        module: "m1",
+        actor: user.username,
+        entityType: "user",
+        entityId: user.username,
+        payload: { role: user.role },
+      });
       return ok({ user });
     } catch (e) {
-      return fail(e instanceof Error ? e.message : "Sign-in failed", 401);
+      const message = e instanceof Error ? e.message : "Sign-in failed";
+      await logEventSafe({
+        type: EVENT_TYPES.AUTH_LOGIN_FAILED,
+        module: "m1",
+        actor: b.username,
+        entityType: "user",
+        entityId: b.username,
+        payload: { reason: message },
+      });
+      return fail(message, 401);
     }
   });
 }

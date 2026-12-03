@@ -137,6 +137,95 @@ export async function getDailyOutput(days = 14): Promise<DailyRow[]> {
   return [...map.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
 }
 
+// ── 3b. Analytics summary over a custom date range ─────────────────────────
+// Powers the home page's date-filterable dashboard. Degrades per-section is not
+// attempted here — a missing table (fresh DB, module not migrated yet) fails the
+// whole call, and the caller falls back to zeros, same as loadDashboard already does.
+
+export interface AnalyticsSummary {
+  inward: { registered: number; kgReceived: number; accepted: number; held: number; rejected: number };
+  packing: { runs: number; bagsFilled: number; lossFlagged: number; avgLossPct: number };
+  hampers: { submitted: number; approved: number; rejected: number; qcPassRate: number | null };
+  dispatch: { count: number };
+}
+
+export async function getAnalytics(from: string, to: string): Promise<AnalyticsSummary> {
+  const sql = getDb();
+  const toTs = `${to}T23:59:59.999`;
+
+  const [registeredRows, decidedRows, packingRows, hamperRows, qcRows, dispatchRows] = await Promise.all([
+    sql`
+      select count(*)::int as n, coalesce(sum(quantity_kg), 0)::float8 as kg
+      from batches
+      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+    `,
+    sql`
+      select status, count(*)::int as n
+      from batches
+      where decided_at >= ${from}::timestamptz and decided_at <= ${toTs}::timestamptz
+      group by status
+    `,
+    sql`
+      select count(*)::int as runs, coalesce(sum(bags_filled), 0)::int as bags,
+             coalesce(sum(case when loss_flagged then 1 else 0 end), 0)::int as flagged,
+             coalesce(avg(loss_pct), 0)::float8 as avg_loss
+      from packing_runs
+      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+    `,
+    sql`
+      select count(*)::int as n
+      from hampers
+      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+    `,
+    sql`
+      select decision, count(*)::int as n
+      from qc_reviews
+      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+      group by decision
+    `,
+    sql`
+      select count(*)::int as n
+      from dispatches
+      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+    `,
+  ]) as [
+    { n: number; kg: number }[],
+    { status: string; n: number }[],
+    { runs: number; bags: number; flagged: number; avg_loss: number }[],
+    { n: number }[],
+    { decision: string; n: number }[],
+    { n: number }[],
+  ];
+
+  const decided = Object.fromEntries(decidedRows.map((r) => [r.status, r.n]));
+  const qc = Object.fromEntries(qcRows.map((r) => [r.decision, r.n]));
+  const approved = qc.approved ?? 0;
+  const rejected = qc.rejected ?? 0;
+
+  return {
+    inward: {
+      registered: registeredRows[0]?.n ?? 0,
+      kgReceived: registeredRows[0]?.kg ?? 0,
+      accepted: decided.accepted ?? 0,
+      held: decided.held ?? 0,
+      rejected: decided.rejected ?? 0,
+    },
+    packing: {
+      runs: packingRows[0]?.runs ?? 0,
+      bagsFilled: packingRows[0]?.bags ?? 0,
+      lossFlagged: packingRows[0]?.flagged ?? 0,
+      avgLossPct: packingRows[0]?.avg_loss ?? 0,
+    },
+    hampers: {
+      submitted: hamperRows[0]?.n ?? 0,
+      approved,
+      rejected,
+      qcPassRate: approved + rejected > 0 ? (approved / (approved + rejected)) * 100 : null,
+    },
+    dispatch: { count: dispatchRows[0]?.n ?? 0 },
+  };
+}
+
 // ── 4. Trace search ─────────────────────────────────────────────────────────
 // Complaint -> packed SKU / run / batch -> vendor -> who packed. The hamper, QC
 // and dispatch legs arrive with M5/M6; until then this traces the stock-flow legs

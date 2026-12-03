@@ -50,6 +50,11 @@ export default async function AdminPage() {
       title: "Daily output",
       value: "Registered, accepted, packed per day",
     },
+    {
+      href: "/admin/logs",
+      title: "Activity log",
+      value: "Every event, end to end — filter by date & type",
+    },
   ];
 
   return (

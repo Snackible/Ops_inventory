@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import PendingBatches from "@/components/PendingBatches";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, can } from "@/lib/session";
 import { listBatches, type Batch } from "@/lib/batches";
 
 export const dynamic = "force-dynamic";
@@ -9,12 +9,12 @@ export const dynamic = "force-dynamic";
 export default async function PendingPage() {
   const user = await getCurrentUser();
 
-  if (user.role !== "admin") {
+  if (!can(user, "admin", "qc")) {
     return (
       <AppShell user={user}>
         <h1 className="text-2xl font-semibold tracking-tight">Arrival checks</h1>
         <p className="mt-2 text-sm text-[var(--text-muted)]">
-          Admin only. Ask an admin to check arrivals.
+          Admin or QC only. Ask one of them to check arrivals.
         </p>
       </AppShell>
     );

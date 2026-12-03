@@ -1,6 +1,7 @@
 import { optionalEnv } from "@/lib/env";
 import { getSessionUser } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { logEventSafe, EVENT_TYPES } from "@/lib/events";
 
 // POST a vendor typed in on Inward ("+ Add new vendor") straight into the shared
 // Google Sheet, via the PO Card Generator's own vendor endpoint (it holds the
@@ -34,6 +35,14 @@ export async function POST(req: Request) {
     }
     const code = typeof json.vendorNo === "string" ? json.vendorNo : null;
     if (!code) return fail("Vendor was created but no SUP code came back", 502);
+    await logEventSafe({
+      type: EVENT_TYPES.VENDOR_CREATED,
+      module: "m2",
+      actor: user.username,
+      entityType: "vendor",
+      entityId: code,
+      payload: { name },
+    });
     return ok({ vendor: { code, name: (json.companyName || json.name || name) as string } }, 201);
   });
 }

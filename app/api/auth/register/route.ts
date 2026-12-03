@@ -1,6 +1,7 @@
 import { registerUser } from "@/lib/auth";
 import { isAuthConfigured, type Role } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { logEventSafe, EVENT_TYPES } from "@/lib/events";
 
 // POST /api/auth/register  { username, password, role, masterPassword }
 // Gated by the master password (an admin/master-admin row's code).
@@ -18,6 +19,14 @@ export async function POST(req: Request) {
         password: b.password,
         role: b.role as Role,
         masterPassword: b.masterPassword,
+      });
+      await logEventSafe({
+        type: EVENT_TYPES.AUTH_REGISTERED,
+        module: "m1",
+        actor: result.username,
+        entityType: "user",
+        entityId: result.username,
+        payload: { role: result.role },
       });
       return ok({ user: result }, 201);
     } catch (e) {
