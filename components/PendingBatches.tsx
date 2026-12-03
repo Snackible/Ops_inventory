@@ -50,9 +50,20 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
       )}
       {batches.map((b) => (
         <div key={b.batch_code} className="card p-4">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-sm font-semibold text-[var(--accent-soft-fg)]">
-              {b.batch_code}
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <span className="font-mono text-sm font-semibold text-[var(--accent-soft-fg)]">
+                {b.batch_code}
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                  b.status === "held"
+                    ? "bg-[var(--warn-soft-bg)] text-[var(--warn)]"
+                    : "bg-[var(--panel-border)] text-[var(--text-muted)]"
+                }`}
+              >
+                {b.status}
+              </span>
             </span>
             <span className="text-xs text-[var(--text-muted)]">
               {Number(b.quantity_kg)} kg · arrived {b.arrival_date}
@@ -60,11 +71,17 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
           </div>
           <div className="mt-1 text-sm">{b.product_name}</div>
           <div className="text-xs text-[var(--text-muted)]">
-            Vendor {b.vendor_code}
+            Flavour {b.flavour_code} · Vendor {b.vendor_code}
+            {b.mfg_date && ` · mfg ${b.mfg_date}`}
             {b.best_before && ` · best before ${b.best_before}`}
-            {b.po_ref && ` · ${b.po_ref}`}
-            {b.registered_by && ` · by ${b.registered_by}`}
+            {b.po_ref && ` · PO ${b.po_ref}`}
+            {b.registered_by && ` · registered by ${b.registered_by}`}
           </div>
+          {b.status === "held" && b.decision_note && (
+            <div className="mt-2 rounded-lg border border-[var(--warn)] bg-[var(--warn-soft-bg)] px-3 py-1.5 text-xs text-[var(--warn)]">
+              Held: {b.decision_note}
+            </div>
+          )}
 
           <input
             className="mt-3 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm"

@@ -16,6 +16,7 @@ export const EVENT_TYPES = {
   INWARD_ACCEPTED: "inward.accepted",
   INWARD_HELD: "inward.held",
   INWARD_REJECTED: "inward.rejected",
+  INWARD_DELETED: "inward.deleted",
   ARRIVAL_PENDING: "arrival.pending",
   PACKING_COMPLETED: "packing.completed",
   PACKING_LOSS_FLAGGED: "packing.loss_flagged",

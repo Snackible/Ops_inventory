@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import InwardForm from "@/components/InwardForm";
+import RecentLots from "@/components/RecentLots";
 import { getCurrentUser } from "@/lib/session";
 import { listFlavourCodes } from "@/lib/flavourCodes";
 import { getVendors } from "@/lib/vendors";
@@ -17,25 +18,15 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-const STATUS_STYLE: Record<string, string> = {
-  pending: "bg-[var(--warn-soft-bg)] text-[var(--warn)]",
-  accepted: "bg-[var(--ok-soft-bg)] text-[var(--ok)]",
-  held: "bg-[var(--warn-soft-bg)] text-[var(--warn)]",
-  rejected: "bg-[var(--danger-soft-bg)] text-[var(--danger)]",
-};
-
 export default async function InwardPage() {
   const user = await getCurrentUser();
-  const [flavours, vendors, batches, poCards] = await Promise.all([
+  const [flavours, vendors, batches, poCards, pendingCount] = await Promise.all([
     safe(() => listFlavourCodes("confirmed"), []),
     safe(() => getVendors(), []),
     safe(() => listBatches(undefined, 15), [] as Batch[]),
     safe(() => getPOCards(), []),
+    safe(async () => (await listBatches("pending")).length, 0),
   ]);
-  const pendingCount = await safe(
-    async () => (await listBatches("pending")).length,
-    0,
-  );
 
   return (
     <AppShell user={user}>
@@ -78,29 +69,7 @@ export default async function InwardPage() {
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           Recent lots
         </h2>
-        {batches.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--text-muted)]">None yet.</p>
-        ) : (
-          <ul className="mt-2 space-y-1.5">
-            {batches.map((b) => (
-              <li key={b.batch_code} className="card flex items-center justify-between px-3 py-2 text-sm">
-                <span className="min-w-0">
-                  <span className="font-mono text-xs text-[var(--accent-soft-fg)]">
-                    {b.batch_code}
-                  </span>
-                  <span className="ml-2 text-[var(--text-secondary)]">{b.product_name}</span>
-                </span>
-                <span
-                  className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    STATUS_STYLE[b.status] ?? ""
-                  }`}
-                >
-                  {b.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <RecentLots batches={batches} canDelete={user.role === "admin"} />
       </section>
     </AppShell>
   );

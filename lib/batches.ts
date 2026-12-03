@@ -189,6 +189,49 @@ export async function decideBatch(input: {
   return updated;
 }
 
+/** Undo a mis-entered accept. Only allowed while nothing has been packed from
+ *  it yet - once packing has drawn on the batch, deleting it would orphan
+ *  those runs, so it's refused instead. */
+export async function deleteAcceptedBatch(input: {
+  batchCode: string;
+  by?: string | null;
+}): Promise<void> {
+  const current = await getBatch(input.batchCode);
+  if (!current) throw new Error(`Unknown batch ${input.batchCode}`);
+  if (current.status !== "accepted") throw new Error("Only an accepted batch can be deleted");
+
+  const sql = getDb();
+  const used = (await sql`
+    select 1 from packing_run_sources where batch_code = ${input.batchCode}
+    union all
+    select 1 from packing_runs where primary_batch_code = ${input.batchCode}
+    limit 1
+  `) as unknown[];
+  if (used.length > 0) {
+    throw new Error("Already used in a packing run - can't be deleted");
+  }
+
+  await sql`delete from batch_stock where batch_code = ${input.batchCode}`;
+  await sql`delete from batches where batch_code = ${input.batchCode}`;
+
+  await logEvent({
+    type: EVENT_TYPES.INWARD_DELETED,
+    module: "m3",
+    actor: input.by ?? null,
+    entityType: "batch",
+    entityId: input.batchCode,
+    payload: { productName: current.product_name, quantityKg: current.quantity_kg },
+  });
+  await audit({
+    actor: input.by ?? null,
+    action: EVENT_TYPES.INWARD_DELETED,
+    entityType: "batch",
+    entityId: input.batchCode,
+    before: current,
+    after: null,
+  });
+}
+
 // -- Raw-stock ledger + M3 -> M4 handoff -------------------------------------
 
 export async function getBatchRemaining(batchCode: string): Promise<number> {
