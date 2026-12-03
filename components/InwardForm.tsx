@@ -95,7 +95,11 @@ export default function InwardForm({
   // "Show all" or a flavour never yanks away what's already chosen.
   const vendorOptions = useMemo(() => {
     if (!flavour || vendorExpanded) return vendorList;
-    const matched = vendorList.filter((v) => v.products.length > 0 && anyMatch(flavour.name, v.products));
+    const matched = vendorList.filter((v) => anyMatch(flavour.name, v.products));
+    // The heuristic matching nothing (no vendor's recorded products resemble
+    // this flavour) is "nothing to restrict by", not "zero valid vendors" —
+    // show everyone rather than an always-empty list.
+    if (matched.length === 0) return vendorList;
     if (vendor && !matched.some((v) => v.code === vendor.code)) matched.push(vendor);
     return matched;
   }, [vendorList, flavour, vendorExpanded, vendor]);
@@ -103,7 +107,11 @@ export default function InwardForm({
 
   const flavourOptions = useMemo(() => {
     if (!vendor || flavourExpanded) return flavourList;
-    const matched = flavourList.filter((f) => vendor.products.length > 0 && anyMatch(f.name, vendor.products));
+    const matched = flavourList.filter((f) => anyMatch(f.name, vendor.products));
+    // Same as above: a vendor whose recorded products never resemble a flavour
+    // (no products recorded at all, or a packaging/printing vendor whose
+    // products are never food) has nothing useful to restrict by.
+    if (matched.length === 0) return flavourList;
     if (flavour && !matched.some((f) => f.code === flavour.code)) matched.push(flavour);
     return matched;
   }, [flavourList, vendor, flavourExpanded, flavour]);
