@@ -35,8 +35,10 @@ export async function listBatches(status?: BatchStatus, limit = 100): Promise<Ba
   const lim = Math.min(Math.max(limit, 1), 500);
   return (await sql`
     select id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date, arrival_date, best_before, po_ref, label_photo_url,
-      status, registered_by, decided_by, decided_at, decision_note, created_at
+      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      best_before::text as best_before, po_ref, label_photo_url,
+      status, registered_by, decided_by, decided_at::text as decided_at,
+      decision_note, created_at::text as created_at
     from batches
     where (${status ?? null}::text is null or status = ${status ?? null})
     order by created_at desc
@@ -48,8 +50,10 @@ export async function getBatch(batchCode: string): Promise<Batch | null> {
   const sql = getDb();
   const rows = (await sql`
     select id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date, arrival_date, best_before, po_ref, label_photo_url,
-      status, registered_by, decided_by, decided_at, decision_note, created_at
+      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      best_before::text as best_before, po_ref, label_photo_url,
+      status, registered_by, decided_by, decided_at::text as decided_at,
+      decision_note, created_at::text as created_at
     from batches where batch_code = ${batchCode}
   `) as Batch[];
   return rows[0] ?? null;
@@ -86,8 +90,10 @@ export async function registerBatch(input: {
       ${input.registeredBy ?? null}
     )
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date, arrival_date, best_before, po_ref, label_photo_url,
-      status, registered_by, decided_by, decided_at, decision_note, created_at
+      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      best_before::text as best_before, po_ref, label_photo_url,
+      status, registered_by, decided_by, decided_at::text as decided_at,
+      decision_note, created_at::text as created_at
   `) as Batch[];
 
   await logEvent({
@@ -137,8 +143,10 @@ export async function decideBatch(input: {
         decided_at = now(), decision_note = ${input.note ?? null}
     where batch_code = ${input.batchCode}
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date, arrival_date, best_before, po_ref, label_photo_url,
-      status, registered_by, decided_by, decided_at, decision_note, created_at
+      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      best_before::text as best_before, po_ref, label_photo_url,
+      status, registered_by, decided_by, decided_at::text as decided_at,
+      decision_note, created_at::text as created_at
   `) as Batch[];
   const updated = rows[0];
 
@@ -208,7 +216,7 @@ export async function getOpenBatches(flavourCode?: string): Promise<OpenBatch[]>
   const sql = getDb();
   const rows = (await sql`
     select b.batch_code, b.flavour_code, b.product_name, b.vendor_code,
-           b.arrival_date, b.best_before,
+           b.arrival_date::text as arrival_date, b.best_before::text as best_before,
            coalesce(sum(s.qty_kg), 0)::float8 as remaining_kg
     from batches b
     join batch_stock s on s.batch_code = b.batch_code

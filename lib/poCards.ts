@@ -2,7 +2,7 @@ import { optionalEnv } from "./env";
 import type { POCard } from "./poCardMatch";
 
 export type { POCard, POCardOption } from "./poCardMatch";
-export { poCardsForVendor } from "./poCardMatch";
+export { poCardOptions } from "./poCardMatch";
 
 // Saved purchase orders read live from the PO Card Generator app's read-only
 // endpoint, so Inward can link an arrival to the PO that ordered it instead of

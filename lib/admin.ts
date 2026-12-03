@@ -30,7 +30,7 @@ export async function getStockOverview(): Promise<{
   const sql = getDb();
   const raw = (await sql`
     select b.batch_code, b.flavour_code, b.product_name, b.vendor_code,
-           b.arrival_date, b.best_before,
+           b.arrival_date::text as arrival_date, b.best_before::text as best_before,
            coalesce(sum(s.qty_kg), 0)::float8 as remaining_kg,
            (current_date - b.arrival_date) as age_days
     from batches b
@@ -213,8 +213,9 @@ export async function traceSearch(query: string): Promise<TraceResult> {
   if (batchCodes.length === 0) return empty;
 
   const batches = (await sql`
-    select batch_code, flavour_code, product_name, vendor_code, arrival_date,
-           best_before, mfg_date, status, registered_by
+    select batch_code, flavour_code, product_name, vendor_code,
+           arrival_date::text as arrival_date, best_before::text as best_before,
+           mfg_date::text as mfg_date, status, registered_by
     from batches where batch_code = any(${batchCodes})
     order by batch_code
   `) as TraceResult["batches"];

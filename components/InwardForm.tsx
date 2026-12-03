@@ -3,18 +3,23 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { anyMatch } from "@/lib/textMatch";
-import { poCardsForVendor, type POCard, type POCardOption } from "@/lib/poCardMatch";
+import { poCardOptions, vendorDigits, type POCard } from "@/lib/poCardMatch";
+import SearchableSelect, { type SearchableOption } from "./SearchableSelect";
 
 // Register a bulk lot. Flavours and vendors are passed in from the server (M2
 // master data). On submit the server generates the batch code; we just show it.
 //
 // Not every vendor sells every flavour, and a PO already names what was ordered:
 // - Picking a flavour restricts the vendor list to vendors the sheet says supply
-//   it, and vice versa. The match is a heuristic (different systems, different
-//   wording), so it's never a dead end — "Show all" is one click away, and so is
-//   adding a flavour/vendor that isn't in the list yet.
-// - The PO reference is picked from the vendor's saved POs (matched by line
-//   item) instead of typed from memory.
+//   it, and vice versa — and picking one that conflicts with what's already
+//   chosen on the other side clears the stale choice instead of leaving it
+//   stuck, so the now-restricted list is immediately ready to pick from. The
+//   match is a heuristic (different systems, different wording), so it's never
+//   a dead end: a match of nothing is treated as nothing to restrict by (full
+//   list), and "Show all" / "+ Add new" are one click away regardless.
+// - The PO reference is searchable across every saved PO (not just the chosen
+//   vendor's) and picking one autofills the vendor and flavour, instead of
+//   needing them picked first.
 // Everything here degrades to the plain full list / a free text field when
 // there's nothing to restrict by, or no PO Card Generator configured.
 
@@ -92,7 +97,8 @@ export default function InwardForm({
   // Vendors restricted to ones the sheet says supply the chosen flavour — unless
   // expanded, or nothing's chosen yet to restrict by. The currently selected
   // vendor always stays visible even if it falls outside the match, so picking
-  // "Show all" or a flavour never yanks away what's already chosen.
+  // "Show all" never yanks away what's already chosen (picking a new flavour
+  // instead clears it outright — see onFlavourSelect).
   const vendorOptions = useMemo(() => {
     if (!flavour || vendorExpanded) return vendorList;
     const matched = vendorList.filter((v) => anyMatch(flavour.name, v.products));
@@ -117,11 +123,13 @@ export default function InwardForm({
   }, [flavourList, vendor, flavourExpanded, flavour]);
   const flavourHiddenCount = vendor && !flavourExpanded ? flavourList.length - flavourOptions.length : 0;
 
-  // This vendor's saved POs, newest first, flavour-matching ones first.
-  const poOptions: POCardOption[] = useMemo(() => {
-    if (!vendorCode) return [];
-    return poCardsForVendor(poCards, vendorCode, flavour?.name);
-  }, [poCards, vendorCode, flavour]);
+  // Every saved PO, searchable from scratch — not gated on a vendor being
+  // picked first — but ranked so the vendor's own POs, then flavour-matching
+  // ones, come first once those are known.
+  const poOptions = useMemo(
+    () => poCardOptions(poCards, vendorCode || undefined, flavour?.name),
+    [poCards, vendorCode, flavour],
+  );
 
   function onFlavourSelect(value: string) {
     if (value === SHOW_ALL) {
@@ -136,6 +144,17 @@ export default function InwardForm({
     }
     setFlavourCode(value);
     setVendorExpanded(false); // a new flavour re-restricts the vendor list
+    const newFlavour = flavourList.find((f) => f.code === value);
+    if (vendor && newFlavour) {
+      const matched = vendorList.filter((v) => anyMatch(newFlavour.name, v.products));
+      if (matched.length > 0 && !matched.some((v) => v.code === vendor.code)) {
+        // The vendor already picked doesn't supply this flavour — clear it
+        // instead of leaving it stuck outside the now-restricted list.
+        setVendorCode("");
+        setPoSelection("");
+        setPoRef("");
+      }
+    }
   }
 
   function onVendorSelect(value: string) {
@@ -152,6 +171,38 @@ export default function InwardForm({
     setFlavourExpanded(false); // a new vendor re-restricts the flavour list
     setPoSelection(""); // the old PO belonged to the old vendor
     setPoRef("");
+    const newVendor = vendorList.find((v) => v.code === value);
+    if (flavour && newVendor) {
+      const matched = flavourList.filter((f) => anyMatch(f.name, newVendor.products));
+      if (matched.length > 0 && !matched.some((f) => f.code === flavour.code)) {
+        // The flavour already picked isn't something this vendor supplies —
+        // clear it instead of leaving it stuck outside the restricted list.
+        setFlavourCode("");
+      }
+    }
+  }
+
+  function onPoSelect(value: string) {
+    if (value === OTHER_PO) {
+      setPoSelection(OTHER_PO);
+      return;
+    }
+    setPoSelection(value);
+    const po = poCards.find((c) => c.id === value);
+    if (!po) return;
+    // Autofill: this PO already names its vendor and line items, so use it to
+    // fill in whatever isn't picked yet (or correct what's picked but wrong),
+    // rather than making the operator pick vendor/flavour first.
+    const v = vendorList.find((v) => v.code === po.vendorNo || vendorDigits(v.code) === vendorDigits(po.vendorNo));
+    if (v && v.code !== vendorCode) {
+      setVendorCode(v.code);
+      setFlavourExpanded(false);
+    }
+    const f = flavourList.find((f) => anyMatch(f.name, po.products));
+    if (f && f.code !== flavourCode) {
+      setFlavourCode(f.code);
+      setVendorExpanded(false);
+    }
   }
 
   async function addFlavour() {
@@ -232,6 +283,40 @@ export default function InwardForm({
   const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
   const label = "text-xs font-medium text-[var(--text-muted)]";
 
+  const flavourSearchOptions: SearchableOption[] = flavourOptions.map((f) => ({
+    value: f.code,
+    label: `${f.code} · ${f.name}`,
+  }));
+  const flavourExtra: SearchableOption[] = [
+    ...(flavourHiddenCount > 0
+      ? [{ value: SHOW_ALL, label: `Show all flavours (${flavourHiddenCount} more)…` }]
+      : []),
+    { value: ADD_NEW, label: "+ Add a new flavour…" },
+  ];
+
+  const vendorSearchOptions: SearchableOption[] = vendorOptions.map((v) => ({
+    value: v.code,
+    label: `${v.code} · ${v.name}`,
+  }));
+  const vendorExtra: SearchableOption[] = [
+    ...(vendorHiddenCount > 0 ? [{ value: SHOW_ALL, label: `Show all vendors (${vendorHiddenCount} more)…` }] : []),
+    ...(poCardsConfigured ? [{ value: ADD_NEW, label: "+ Add a new vendor…" }] : []),
+  ];
+
+  const poSearchOptions: SearchableOption[] = poOptions.map((p) => ({
+    value: p.id,
+    label: `${p.poNumber} · ${p.vendorName}${p.matches ? " — matches this flavour" : ""}`,
+    searchText: [p.poNumber, p.vendorName, p.vendorNo].join(" "),
+  }));
+  const poExtra: SearchableOption[] = [{ value: OTHER_PO, label: "Other / type manually…" }];
+  const poSelected = poOptions.find((p) => p.id === poSelection);
+  const poDisplayLabel =
+    poSelection === OTHER_PO
+      ? "Other / type manually…"
+      : poSelected
+        ? `${poSelected.poNumber} · ${poSelected.vendorName}${poSelected.matches ? " — matches this flavour" : ""}`
+        : "";
+
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
       {noMasters && (
@@ -256,18 +341,13 @@ export default function InwardForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
           <span className={label}>Flavour</span>
-          <select className={field} value={flavourCode} onChange={(e) => onFlavourSelect(e.target.value)} required>
-            <option value="">Select flavour…</option>
-            {flavourOptions.map((f) => (
-              <option key={f.code} value={f.code}>
-                {f.code} · {f.name}
-              </option>
-            ))}
-            {flavourHiddenCount > 0 && (
-              <option value={SHOW_ALL}>Show all flavours ({flavourHiddenCount} more)…</option>
-            )}
-            <option value={ADD_NEW}>+ Add a new flavour…</option>
-          </select>
+          <SearchableSelect
+            value={flavourCode}
+            options={flavourSearchOptions}
+            extra={flavourExtra}
+            placeholder="Search flavour…"
+            onSelect={onFlavourSelect}
+          />
           {addingFlavour && (
             <div className="mt-1 flex flex-col gap-1.5 rounded-lg border border-[var(--panel-border)] bg-[var(--app-bg-tint)] p-2.5">
               <input
@@ -306,18 +386,13 @@ export default function InwardForm({
 
         <label className="flex flex-col gap-1">
           <span className={label}>Vendor</span>
-          <select className={field} value={vendorCode} onChange={(e) => onVendorSelect(e.target.value)} required>
-            <option value="">Select vendor…</option>
-            {vendorOptions.map((v) => (
-              <option key={v.code} value={v.code}>
-                {v.code} · {v.name}
-              </option>
-            ))}
-            {vendorHiddenCount > 0 && (
-              <option value={SHOW_ALL}>Show all vendors ({vendorHiddenCount} more)…</option>
-            )}
-            {poCardsConfigured && <option value={ADD_NEW}>+ Add a new vendor…</option>}
-          </select>
+          <SearchableSelect
+            value={vendorCode}
+            options={vendorSearchOptions}
+            extra={vendorExtra}
+            placeholder="Search vendor…"
+            onSelect={onVendorSelect}
+          />
           {addingVendor && (
             <div className="mt-1 flex flex-col gap-1.5 rounded-lg border border-[var(--panel-border)] bg-[var(--app-bg-tint)] p-2.5">
               <input
@@ -369,27 +444,13 @@ export default function InwardForm({
           <span className={label}>PO reference (optional)</span>
           {poCardsConfigured ? (
             <>
-              <select
-                className={field}
+              <SearchableSelect
                 value={poSelection}
-                onChange={(e) => setPoSelection(e.target.value)}
-                disabled={!vendorCode}
-              >
-                <option value="">
-                  {vendorCode
-                    ? poOptions.length
-                      ? "Select PO…"
-                      : "No saved POs for this vendor"
-                    : "Select a vendor first"}
-                </option>
-                {poOptions.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.poNumber} · {new Date(p.poDate).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-                    {p.matches ? " — matches this flavour" : ""}
-                  </option>
-                ))}
-                <option value={OTHER_PO}>Other / type manually…</option>
-              </select>
+                options={poSearchOptions}
+                extra={poExtra}
+                placeholder="Search PO number, vendor or item…"
+                onSelect={onPoSelect}
+              />
               {poSelection === OTHER_PO && (
                 <input
                   className={`${field} mt-1.5`}
@@ -441,9 +502,13 @@ export default function InwardForm({
         Label photo upload comes with M7 (Notifications &amp; photos).
       </p>
 
+      {!flavourCode || !vendorCode ? (
+        <p className="text-xs text-[var(--text-muted)]">Pick a flavour and vendor to register this lot.</p>
+      ) : null}
+
       <button
         type="submit"
-        disabled={busy || noMasters}
+        disabled={busy || noMasters || !flavourCode || !vendorCode}
         className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
       >
         {busy ? "Registering…" : "Register bulk lot"}
