@@ -25,10 +25,10 @@ back as a PR, per PLAN.md section 9A rule 5.
 
 ## Follow-ups (not new modules)
 
-- **Real login** — create the `Ops Inventory Roles` tab in the shared logins sheet (username | ops_inventory_role) and set `LOGINS_SHEET_ID`; until then the app uses dev sign-in.
+- ✅ **Real login** — `Ops Inventory Roles` tab exists in the shared logins sheet, `LOGINS_SHEET_ID` is set.
+- ✅ **PO Card link (Inward)** — Inward's vendor/flavour pickers cross-restrict each other (sheet-derived vendor↔product match, heuristic — "Show all" and "+ Add new" are one click away, never a dead end); PO reference is picked from the vendor's saved POs (PO Card Generator's `/api/pos/for-inward`, matched by line item) instead of typed, with a free-text fallback. New: `lib/textMatch.ts`, `lib/poCards.ts`/`poCardMatch.ts`, `POCARD_BASE_URL` env var. PO Card Generator side: `GET /api/pos/for-inward` (lib/storage.ts `listPOLookups`). Not yet done: comparing ordered vs received qty once a lot is accepted (PLAN.md section 1).
 - **Web push** (M7) — VAPID keys + service worker + send.
 - **Packing run in one DB transaction** (M4); **finished-dipster SKU map** (M4).
-- **Rotate the Google service-account key** (exposed during setup).
 
 ## Ground rules (from PLAN.md 9A)
 

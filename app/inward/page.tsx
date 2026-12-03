@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/session";
 import { listFlavourCodes } from "@/lib/flavourCodes";
 import { getVendors } from "@/lib/vendors";
 import { listBatches, type Batch } from "@/lib/batches";
+import { getPOCards, isPOCardConfigured } from "@/lib/poCards";
 
 export const dynamic = "force-dynamic";
 
@@ -25,10 +26,11 @@ const STATUS_STYLE: Record<string, string> = {
 
 export default async function InwardPage() {
   const user = await getCurrentUser();
-  const [flavours, vendors, batches] = await Promise.all([
+  const [flavours, vendors, batches, poCards] = await Promise.all([
     safe(() => listFlavourCodes("confirmed"), []),
     safe(() => getVendors(), []),
     safe(() => listBatches(undefined, 15), [] as Batch[]),
+    safe(() => getPOCards(), []),
   ]);
   const pendingCount = await safe(
     async () => (await listBatches("pending")).length,
@@ -56,7 +58,9 @@ export default async function InwardPage() {
       <div className="mt-5">
         <InwardForm
           flavours={flavours.map((f) => ({ code: f.code, name: f.name, category: f.category }))}
-          vendors={vendors.map((v) => ({ code: v.code, name: v.name }))}
+          vendors={vendors.map((v) => ({ code: v.code, name: v.name, products: v.products }))}
+          poCards={poCards}
+          poCardsConfigured={isPOCardConfigured}
         />
       </div>
 

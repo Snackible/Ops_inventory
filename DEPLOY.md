@@ -44,6 +44,7 @@ in it.
 |---|---|
 | `VENDOR_SHEET_ID` | Live vendor dropdown (the "Snackible Master Vendor 2025" sheet). |
 | `RATECARD_BASE_URL` | Catalog + hamper box presets, read from the deployed B2B Ratecard app (e.g. `https://ratecard.example.com`). |
+| `POCARD_BASE_URL` | Inward's PO matching/autofill and vendor/flavour cross-restriction, read from the deployed PO Card Generator app (e.g. `https://pocard.example.com`). Without it, the PO field is a free-text input, same as before. |
 | `PHOTO_DRIVE_FOLDER_ID` | Photo upload — must be a folder in a **Shared Drive** with the service account added as a member (service accounts have no My Drive). |
 | `LOGINS_USERS_TAB`, `VENDOR_SHEET_TAB`, `OPS_ROLES_TAB` | Override the default tab names only if yours differ. |
 

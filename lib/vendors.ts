@@ -18,6 +18,11 @@ export interface Vendor {
   contact?: string;
   email?: string;
   gstNo?: string;
+  /** Distinct "Product name" cells from the vendor's rows — what the sheet says
+   *  they supply. Free text (sizes, packaging materials and all); not every
+   *  vendor sells finished flavours, so this is used to rank/suggest, never to
+   *  hard-filter the vendor list. */
+  products: string[];
 }
 
 export const isVendorsConfigured = isSheetsConfigured;
@@ -42,25 +47,34 @@ export function parseVendors(rows: string[][]): Vendor[] {
     contact: col(/contact\s*number/),
     email: col(/email/),
     gstNo: col(/gst\s*number/),
+    product: col(/product\s*name/),
   };
   const at = (r: string[], i: number) => (i >= 0 ? oneLine(r[i]) : "");
 
   const byCode = new Map<string, Vendor>();
+  const products = new Map<string, Set<string>>();
   for (const r of rows.slice(headerIdx + 1)) {
     const code = at(r, C.code);
     const name = at(r, C.name);
     if (!code || !name) continue; // only rows with a SUP code become vendors
-    if (byCode.has(code)) continue; // first row wins for the vendor's details
-    byCode.set(code, {
-      code,
-      name,
-      category: at(r, C.category) || undefined,
-      poc: at(r, C.poc) || undefined,
-      contact: at(r, C.contact) || undefined,
-      email: at(r, C.email) || undefined,
-      gstNo: at(r, C.gstNo) || undefined,
-    });
+    if (!byCode.has(code)) {
+      // first row wins for the vendor's own details
+      byCode.set(code, {
+        code,
+        name,
+        category: at(r, C.category) || undefined,
+        poc: at(r, C.poc) || undefined,
+        contact: at(r, C.contact) || undefined,
+        email: at(r, C.email) || undefined,
+        gstNo: at(r, C.gstNo) || undefined,
+        products: [],
+      });
+    }
+    // every row is a product line, though — collect across all of this vendor's rows
+    const product = at(r, C.product);
+    if (product) (products.get(code) ?? products.set(code, new Set()).get(code)!).add(product);
   }
+  for (const [code, v] of byCode) v.products = [...(products.get(code) ?? [])];
   // Sort by the numeric part of SUP-xx so the dropdown is in code order.
   return [...byCode.values()].sort((a, b) => {
     const na = Number(a.code.replace(/\D/g, "")) || 0;
