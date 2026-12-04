@@ -124,7 +124,7 @@ export default async function Home({
   const from = sp.from || daysAgoStr(7);
   const to = sp.to || todayStr();
   let analytics: AnalyticsSummary | null = null;
-  if (dbReady) {
+  if (dbReady && user.role === "admin") {
     try {
       analytics = await getAnalytics(from, to);
     } catch {
@@ -223,6 +223,7 @@ export default async function Home({
         </div>
       )}
 
+      {user.role === "admin" && (
       <section className="mt-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="eyebrow">Analytics</h2>
@@ -303,6 +304,7 @@ export default async function Home({
           </div>
         )}
       </section>
+      )}
 
       <section className="mt-7">
         <h2 className="eyebrow">What you can do</h2>

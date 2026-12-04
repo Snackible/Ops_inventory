@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, Package, Cube, Gift, SealCheck, ChartBar } from "@phosphor-icons/react";
+import { House, Package, Cube, Gift, SealCheck, ClipboardText, ChartBar } from "@phosphor-icons/react";
 import type { Role } from "@/lib/session";
 import type { Icon } from "@phosphor-icons/react";
 
@@ -12,6 +12,7 @@ import type { Icon } from "@phosphor-icons/react";
 const TABS: { href: string; label: string; Icon: Icon; roles: Role[] }[] = [
   { href: "/", label: "Home", Icon: House, roles: ["operator", "qc", "admin"] },
   { href: "/inward", label: "Inward", Icon: Package, roles: ["operator", "admin"] },
+  { href: "/inward/pending", label: "Checks", Icon: ClipboardText, roles: ["qc", "admin"] },
   { href: "/pack", label: "Pack", Icon: Cube, roles: ["operator", "admin"] },
   { href: "/hampers", label: "Hampers", Icon: Gift, roles: ["operator", "admin"] },
   { href: "/qc", label: "QC", Icon: SealCheck, roles: ["qc", "admin"] },
@@ -21,7 +22,11 @@ const TABS: { href: string; label: string; Icon: Icon; roles: Role[] }[] = [
 export default function BottomNav({ role }: { role: Role }) {
   const path = usePathname();
   const tabs = TABS.filter((t) => t.roles.includes(role));
-  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  // Longest matching href wins, so "/inward/pending" doesn't also light up "/inward".
+  const current = tabs
+    .filter((t) => (t.href === "/" ? path === "/" : path === t.href || path.startsWith(`${t.href}/`)))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const active = (href: string) => current?.href === href;
 
   return (
     <nav className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center pb-[max(0.75rem,env(safe-area-inset-bottom))]">

@@ -45,7 +45,7 @@ const RULES: Record<string, Rule> = {
   "arrival.pending": {
     title: "Lot awaiting check",
     body: (e) => `${e.entity_id} needs an arrival check`,
-    targets: () => admins,
+    targets: () => [...admins, { role: "qc" }],
   },
   "inward.rejected": {
     title: "Lot rejected",
