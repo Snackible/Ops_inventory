@@ -77,14 +77,30 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
       setScanMsg({ ok: false, text: `${code} isn't an open batch with stock` });
       return;
     }
+    // Only true when the scan actually matches what's already picked — a scan
+    // reaching neither open slot used to fall through to this same message
+    // even for a different batch, which just lied to whoever was scanning.
+    if (batch.batchCode === primary) {
+      setScanMsg({ ok: true, text: `${batch.batchCode} is already selected above` });
+      return;
+    }
+    if (batch.batchCode === secondary) {
+      setScanMsg({ ok: true, text: `${batch.batchCode} is already selected as the chips/sticks batch` });
+      return;
+    }
     if (!primary) {
       setPrimary(batch.batchCode);
       setScanMsg({ ok: true, text: `Batch set: ${batch.batchCode} · ${batch.productName}` });
-    } else if (twoPart && !secondary && batch.batchCode !== primary) {
+    } else if (twoPart && !secondary) {
       setSecondary(batch.batchCode);
       setScanMsg({ ok: true, text: `Chips/sticks batch set: ${batch.batchCode} · ${batch.productName}` });
+    } else if (!twoPart) {
+      // Single-batch mode with a different batch already picked — rescanning
+      // corrects the selection rather than being silently ignored.
+      setPrimary(batch.batchCode);
+      setScanMsg({ ok: true, text: `Batch set: ${batch.batchCode} · ${batch.productName}` });
     } else {
-      setScanMsg({ ok: true, text: `${batch.batchCode} is already selected above` });
+      setScanMsg({ ok: false, text: "Both batch slots are already filled — clear one first" });
     }
   }
 
