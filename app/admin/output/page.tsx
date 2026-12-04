@@ -39,7 +39,7 @@ export default async function OutputPage() {
       ) : rows.length === 0 ? (
         <p className="mt-4 text-sm text-[var(--text-muted)]">No activity yet.</p>
       ) : (
-        <div className="mt-4 overflow-hidden rounded-xl border border-[var(--panel-border)]">
+        <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--panel-border)]">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-[var(--panel-bg)] text-left text-xs text-[var(--text-muted)]">

@@ -126,7 +126,7 @@ export default function ActivityLog({ allTypes }: { allTypes: string[] }) {
         <p className="mt-4 text-sm text-[var(--text-muted)]">No events in this range.</p>
       ) : (
         <>
-          <div className="mt-4 overflow-hidden rounded-xl border border-[var(--panel-border)]">
+          <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--panel-border)]">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-[var(--panel-bg)] text-left text-xs text-[var(--text-muted)]">
