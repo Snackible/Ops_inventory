@@ -308,3 +308,19 @@ export async function takeBatchStock(input: {
     values (${input.batchCode}, ${-input.qtyKg}, ${input.reason ?? "packing"}, ${input.actor ?? null})
   `;
 }
+
+/** M4 calls this to give back kg that was taken out for a packing checkout but
+ *  came back unused (the leftover weighed in at return). */
+export async function returnBatchStock(input: {
+  batchCode: string;
+  qtyKg: number;
+  actor?: string | null;
+  reason?: string;
+}): Promise<void> {
+  if (!(input.qtyKg > 0)) return;
+  const sql = getDb();
+  await sql`
+    insert into batch_stock (batch_code, qty_kg, reason, actor)
+    values (${input.batchCode}, ${input.qtyKg}, ${input.reason ?? "packing_return"}, ${input.actor ?? null})
+  `;
+}

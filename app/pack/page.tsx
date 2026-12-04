@@ -1,8 +1,9 @@
 import AppShell from "@/components/AppShell";
 import PackForm from "@/components/PackForm";
+import PackReturns from "@/components/PackReturns";
 import { getCurrentUser } from "@/lib/session";
 import { getOpenBatches } from "@/lib/batches";
-import { listPackingRuns, type PackingRun } from "@/lib/packing";
+import { listPackingRuns, listCheckedOutRuns, type PackingRun } from "@/lib/packing";
 
 export const dynamic = "force-dynamic";
 
@@ -16,34 +17,62 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
 export default async function PackPage() {
   const user = await getCurrentUser();
-  const [open, runs] = await Promise.all([
+  const [open, checkedOut, runs] = await Promise.all([
     safe(() => getOpenBatches(), []),
-    safe(() => listPackingRuns(15), [] as PackingRun[]),
+    safe(() => listCheckedOutRuns(), []),
+    safe(() => listPackingRuns({ status: "completed", limit: 15 }), [] as PackingRun[]),
   ]);
 
   return (
     <AppShell user={user}>
       <h1 className="text-2xl font-semibold tracking-tight">Packing</h1>
       <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Fill bags from an accepted batch. Oldest stock first; weigh the leftover.
+        Two steps: check bulk out of an accepted batch (oldest stock first), then
+        return the leftover once it&apos;s packed.
       </p>
 
-      <div className="mt-5">
-        <PackForm
-          batches={open.map((b) => ({
-            batchCode: b.batchCode,
-            flavourCode: b.flavourCode,
-            productName: b.productName,
-            vendorCode: b.vendorCode,
-            arrivalDate: b.arrivalDate,
-            remainingKg: b.remainingKg,
-          }))}
-        />
-      </div>
+      {checkedOut.length > 0 && (
+        <section className="mt-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            Awaiting return ({checkedOut.length})
+          </h2>
+          <div className="mt-2">
+            <PackReturns
+              runs={checkedOut.map((r) => ({
+                run_code: r.run_code,
+                flavour_code: r.flavour_code,
+                fifo_skipped: r.fifo_skipped,
+                fifo_reason: r.fifo_reason,
+                packed_by: r.packed_by,
+                created_at: r.created_at,
+                sources: r.sources.map((s) => ({ batch_code: s.batch_code, role: s.role, input_kg: s.input_kg })),
+              }))}
+            />
+          </div>
+        </section>
+      )}
+
+      <section className="mt-5">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          Check out bulk
+        </h2>
+        <div className="mt-2">
+          <PackForm
+            batches={open.map((b) => ({
+              batchCode: b.batchCode,
+              flavourCode: b.flavourCode,
+              productName: b.productName,
+              vendorCode: b.vendorCode,
+              arrivalDate: b.arrivalDate,
+              remainingKg: b.remainingKg,
+            }))}
+          />
+        </div>
+      </section>
 
       <section className="mt-6">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Recent runs
+          Recent completed runs
         </h2>
         {runs.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--text-muted)]">None yet.</p>

@@ -1,0 +1,166 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+// Step 2 of packing: a run that's been checked out (bulk taken, nothing packed
+// yet) shows up here until it's returned — leftover weighed back in, pack size
+// and bags filled recorded. That's what completes the run and writes packed
+// stock (lib/packing.ts returnPacking). One card per outstanding checkout.
+
+export interface CheckedOutSource {
+  batch_code: string;
+  role: string;
+  input_kg: string;
+}
+export interface CheckedOutRun {
+  run_code: string;
+  flavour_code: string;
+  fifo_skipped: boolean;
+  fifo_reason: string | null;
+  packed_by: string | null;
+  created_at: string;
+  sources: CheckedOutSource[];
+}
+
+async function patch(code: string, body: unknown) {
+  const res = await fetch(`/api/packing/runs/${code}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Request failed (${res.status})`);
+  return json.data;
+}
+
+const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
+const label = "text-xs font-medium text-[var(--text-muted)]";
+
+export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
+  const router = useRouter();
+  const [leftovers, setLeftovers] = useState<Record<string, Record<string, string>>>({});
+  const [packSize, setPackSize] = useState<Record<string, string>>({});
+  const [bags, setBags] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<Record<string, string>>({});
+
+  if (runs.length === 0) return null;
+
+  async function submitReturn(run: CheckedOutRun) {
+    setBusy(run.run_code);
+    setError((e) => ({ ...e, [run.run_code]: "" }));
+    try {
+      const leftoverMap: Record<string, number> = {};
+      for (const s of run.sources) {
+        leftoverMap[s.batch_code] = Number(leftovers[run.run_code]?.[s.batch_code] || 0);
+      }
+      const data = await patch(run.run_code, {
+        packSizeG: Number(packSize[run.run_code]),
+        bagsFilled: Number(bags[run.run_code]),
+        leftovers: leftoverMap,
+      });
+      setResult((r) => ({
+        ...r,
+        [run.run_code]: `Packed · ${data.run.loss_pct}% loss${data.run.loss_flagged ? " ⚠️ over 1%" : ""}`,
+      }));
+      router.refresh();
+    } catch (e) {
+      setError((err) => ({ ...err, [run.run_code]: e instanceof Error ? e.message : "Something went wrong" }));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {runs.map((run) => {
+        const totalInput = run.sources.reduce((a, s) => a + Number(s.input_kg), 0);
+        const done = Boolean(result[run.run_code]);
+        return (
+          <div key={run.run_code} className="card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-sm font-semibold text-[var(--accent-soft-fg)]">{run.run_code}</span>
+              <span className="text-xs text-[var(--text-muted)]">{totalInput.toFixed(3)} kg taken</span>
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-muted)]">
+              {run.sources.map((s) => `${s.role}: ${s.batch_code} (${Number(s.input_kg).toFixed(3)} kg)`).join(" · ")}
+              {run.packed_by && ` · checked out by ${run.packed_by}`}
+            </div>
+            {run.fifo_skipped && run.fifo_reason && (
+              <div className="mt-1 text-xs text-[var(--warn)]">FIFO skipped: {run.fifo_reason}</div>
+            )}
+
+            {done ? (
+              <div className="mt-2 rounded-lg border border-[var(--ok)] bg-[var(--ok-soft-bg)] px-3 py-1.5 text-xs text-[var(--ok)]">
+                {result[run.run_code]}
+              </div>
+            ) : (
+              <>
+                {error[run.run_code] && (
+                  <div className="mt-2 rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-1.5 text-xs text-[var(--danger)]">
+                    {error[run.run_code]}
+                  </div>
+                )}
+                <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {run.sources.map((s) => (
+                    <label key={s.batch_code} className="flex flex-col gap-1">
+                      <span className={label}>Leftover from {s.batch_code} (kg)</span>
+                      <input
+                        className={field}
+                        type="number"
+                        min="0"
+                        max={s.input_kg}
+                        step="0.001"
+                        value={leftovers[run.run_code]?.[s.batch_code] ?? ""}
+                        onChange={(e) =>
+                          setLeftovers((cur) => ({
+                            ...cur,
+                            [run.run_code]: { ...cur[run.run_code], [s.batch_code]: e.target.value },
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                  <label className="flex flex-col gap-1">
+                    <span className={label}>Pack size (g / bag)</span>
+                    <input
+                      className={field}
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      value={packSize[run.run_code] ?? ""}
+                      onChange={(e) => setPackSize((cur) => ({ ...cur, [run.run_code]: e.target.value }))}
+                      required
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className={label}>Bags filled</span>
+                    <input
+                      className={field}
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={bags[run.run_code] ?? ""}
+                      onChange={(e) => setBags((cur) => ({ ...cur, [run.run_code]: e.target.value }))}
+                      required
+                    />
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy === run.run_code || !packSize[run.run_code] || !bags[run.run_code]}
+                  onClick={() => submitReturn(run)}
+                  className="mt-3 w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+                >
+                  {busy === run.run_code ? "Returning…" : "Return & complete"}
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

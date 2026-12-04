@@ -116,9 +116,10 @@ export async function getDailyOutput(days = 14): Promise<DailyRow[]> {
     group by day
   `) as { day: string; n: number }[];
   const packing = (await sql`
-    select to_char(created_at::date, 'YYYY-MM-DD') as day,
+    select to_char(returned_at::date, 'YYYY-MM-DD') as day,
            count(*)::int as runs, coalesce(sum(bags_filled), 0)::int as bags
-    from packing_runs where created_at >= current_date - ${since}::interval
+    from packing_runs
+    where status = 'completed' and returned_at >= current_date - ${since}::interval
     group by day
   `) as { day: string; runs: number; bags: number }[];
 
@@ -170,7 +171,7 @@ export async function getAnalytics(from: string, to: string): Promise<AnalyticsS
              coalesce(sum(case when loss_flagged then 1 else 0 end), 0)::int as flagged,
              coalesce(avg(loss_pct), 0)::float8 as avg_loss
       from packing_runs
-      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+      where status = 'completed' and returned_at >= ${from}::timestamptz and returned_at <= ${toTs}::timestamptz
     `,
     sql`
       select count(*)::int as n
@@ -313,8 +314,8 @@ export async function traceSearch(query: string): Promise<TraceResult> {
     select distinct pr.run_code, pr.sku, pr.bags_filled, pr.loss_pct, pr.packed_by, pr.created_at
     from packing_runs pr
     left join packing_run_sources prs on prs.run_code = pr.run_code
-    where pr.primary_batch_code = any(${batchCodes})
-       or prs.batch_code = any(${batchCodes})
+    where pr.status = 'completed'
+      and (pr.primary_batch_code = any(${batchCodes}) or prs.batch_code = any(${batchCodes}))
     order by pr.created_at desc
   `) as TraceResult["runs"];
 

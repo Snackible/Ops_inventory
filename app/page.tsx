@@ -18,6 +18,7 @@ import { getOpenBatches } from "@/lib/batches";
 import { listHampers } from "@/lib/hampers";
 import { getDispatchableHampers } from "@/lib/dispatch";
 import { getAlerts, getAnalytics, type AnalyticsSummary } from "@/lib/admin";
+import { listCheckedOutRuns } from "@/lib/packing";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,7 @@ export const dynamic = "force-dynamic";
 type Counts = {
   pendingArrivals: number;
   openBatches: number;
+  awaitingReturn: number;
   qcQueue: number;
   dispatchable: number;
   flags: number;
@@ -52,6 +54,7 @@ const EVENT_LABELS: Record<string, string> = {
   "inward.held": "Lot held",
   "inward.rejected": "Lot rejected",
   "arrival.pending": "Arrival logged",
+  "packing.checked_out": "Bulk checked out for packing",
   "packing.completed": "Packing run done",
   "packing.loss_flagged": "Loss flagged",
   "packing.fifo_skipped": "FIFO skipped",
@@ -70,9 +73,10 @@ const WARN_EVENTS = new Set([
 
 async function loadDashboard(): Promise<{ counts: Counts; events: EventRow[]; dbReady: boolean }> {
   try {
-    const [alerts, open, submitted, dispatchable, events] = await Promise.all([
+    const [alerts, open, checkedOut, submitted, dispatchable, events] = await Promise.all([
       getAlerts(50),
       getOpenBatches(),
+      listCheckedOutRuns(),
       listHampers("submitted"),
       getDispatchableHampers(),
       listEvents({ limit: 8 }),
@@ -81,6 +85,7 @@ async function loadDashboard(): Promise<{ counts: Counts; events: EventRow[]; db
       counts: {
         pendingArrivals: alerts.pendingArrivals,
         openBatches: open.length,
+        awaitingReturn: checkedOut.length,
         qcQueue: submitted.length,
         dispatchable: dispatchable.length,
         flags: alerts.flags.length,
@@ -90,7 +95,7 @@ async function loadDashboard(): Promise<{ counts: Counts; events: EventRow[]; db
     };
   } catch {
     return {
-      counts: { pendingArrivals: 0, openBatches: 0, qcQueue: 0, dispatchable: 0, flags: 0 },
+      counts: { pendingArrivals: 0, openBatches: 0, awaitingReturn: 0, qcQueue: 0, dispatchable: 0, flags: 0 },
       events: [],
       dbReady: false,
     };
@@ -141,12 +146,12 @@ export default async function Home({
     {
       href: "/pack",
       label: "Pack",
-      desc: "Run packing from open batches (FIFO)",
+      desc: counts.awaitingReturn > 0 ? "Return checked-out bulk, or check out more" : "Run packing from open batches (FIFO)",
       Icon: Cube,
       roles: ["operator", "admin"],
-      count: counts.openBatches,
-      unit: "open",
-      tone: "accent",
+      count: counts.awaitingReturn > 0 ? counts.awaitingReturn : counts.openBatches,
+      unit: counts.awaitingReturn > 0 ? "to return" : "open",
+      tone: counts.awaitingReturn > 0 ? "warn" : "accent",
     },
     {
       href: "/hampers",

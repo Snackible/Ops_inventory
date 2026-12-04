@@ -18,6 +18,7 @@ export const EVENT_TYPES = {
   AUTH_REGISTERED: "auth.registered",
   AUTH_PASSWORD_RESET: "auth.password_reset",
   VENDOR_CREATED: "vendor.created",
+  PACKING_CHECKED_OUT: "packing.checked_out",
   INWARD_REGISTERED: "inward.registered",
   INWARD_ACCEPTED: "inward.accepted",
   INWARD_HELD: "inward.held",

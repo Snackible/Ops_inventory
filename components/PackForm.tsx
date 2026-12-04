@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
-// Record a packing run. Batches come from the server (M3 accepted + open stock,
-// oldest-arrival first). Soft FIFO: if you pick a batch that isn't the oldest for
-// its flavour, a reason is required. Two-part products (dips) use a second batch;
-// the dip is primary, so its code forms the run code.
+// Step 1 of packing: check bulk kg out of an accepted batch. Batches come from
+// the server (M3 accepted + open stock, oldest-arrival first). Soft FIFO: if you
+// pick a batch that isn't the oldest for its flavour, a reason is required.
+// Two-part products (dips) use a second batch; the dip is primary, so its code
+// forms the run code. Pack size, bags filled and the leftover are recorded later,
+// at return (PackReturns) — this step only takes the bulk out.
 
 export interface OpenBatchOption {
   batchCode: string;
@@ -37,15 +39,11 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
   const [primary, setPrimary] = useState("");
   const [secondary, setSecondary] = useState("");
   const [input1, setInput1] = useState("");
-  const [leftover1, setLeftover1] = useState("");
   const [input2, setInput2] = useState("");
-  const [leftover2, setLeftover2] = useState("");
-  const [packSizeG, setPackSizeG] = useState("");
-  const [bagsFilled, setBagsFilled] = useState("");
   const [fifoReason, setFifoReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ code: string; loss: string; flagged: boolean } | null>(null);
+  const [result, setResult] = useState<string | null>(null);
 
   // Oldest open batch per flavour (batches arrive oldest-first from the server).
   const oldestByFlavour = useMemo(() => {
@@ -58,49 +56,23 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
   const skippingFifo =
     primaryBatch && oldestByFlavour[primaryBatch.flavourCode] !== primaryBatch.batchCode;
 
-  const preview = useMemo(() => {
-    const consumed =
-      (Number(input1) || 0) - (Number(leftover1) || 0) +
-      (twoPart ? (Number(input2) || 0) - (Number(leftover2) || 0) : 0);
-    const packed = ((Number(bagsFilled) || 0) * (Number(packSizeG) || 0)) / 1000;
-    if (consumed <= 0 || packed <= 0) return null;
-    const lossPct = ((consumed - packed) / consumed) * 100;
-    return { consumed, packed, lossPct };
-  }, [input1, leftover1, input2, leftover2, bagsFilled, packSizeG, twoPart]);
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const sources = [
-        { batchCode: primary, role: "primary", inputKg: Number(input1), leftoverKg: Number(leftover1) || 0 },
-      ];
+      const sources = [{ batchCode: primary, role: "primary", inputKg: Number(input1) }];
       if (twoPart && secondary) {
-        sources.push({
-          batchCode: secondary,
-          role: "chips",
-          inputKg: Number(input2),
-          leftoverKg: Number(leftover2) || 0,
-        });
+        sources.push({ batchCode: secondary, role: "chips", inputKg: Number(input2) });
       }
       const data = await post("/api/packing/runs", {
         sources,
-        packSizeG: Number(packSizeG),
-        bagsFilled: Number(bagsFilled),
         fifoReason: skippingFifo ? fifoReason : null,
       });
-      setResult({
-        code: data.run.run_code,
-        loss: data.run.loss_pct,
-        flagged: data.run.loss_flagged,
-      });
+      setResult(data.run.run_code);
       setInput1("");
-      setLeftover1("");
       setInput2("");
-      setLeftover2("");
-      setBagsFilled("");
       setFifoReason("");
       router.refresh();
     } catch (e) {
@@ -131,8 +103,8 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
       )}
       {result && (
         <div className="rounded-lg border border-[var(--ok)] bg-[var(--ok-soft-bg)] px-3 py-2 text-sm text-[var(--ok)]">
-          Packed <span className="font-mono font-semibold">{result.code}</span> ·{" "}
-          {result.loss}% loss{result.flagged ? " ⚠️ over 1%" : ""}.
+          Checked out <span className="font-mono font-semibold">{result}</span> — return it
+          below once it&apos;s packed.
         </div>
       )}
 
@@ -153,16 +125,18 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
         </select>
       </label>
 
-      <div className="grid grid-cols-2 gap-3">
-        <label className="flex flex-col gap-1">
-          <span className={label}>Bulk taken (kg)</span>
-          <input className={field} type="number" min="0" step="0.001" value={input1} onChange={(e) => setInput1(e.target.value)} required />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className={label}>Leftover returned (kg)</span>
-          <input className={field} type="number" min="0" step="0.001" value={leftover1} onChange={(e) => setLeftover1(e.target.value)} />
-        </label>
-      </div>
+      <label className="flex flex-col gap-1">
+        <span className={label}>Bulk taken (kg)</span>
+        <input
+          className={field}
+          type="number"
+          min="0"
+          step="0.001"
+          value={input1}
+          onChange={(e) => setInput1(e.target.value)}
+          required
+        />
+      </label>
 
       {twoPart && (
         <>
@@ -179,37 +153,19 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
                 ))}
             </select>
           </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className={label}>Chips taken (kg)</span>
-              <input className={field} type="number" min="0" step="0.001" value={input2} onChange={(e) => setInput2(e.target.value)} required />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className={label}>Chips leftover (kg)</span>
-              <input className={field} type="number" min="0" step="0.001" value={leftover2} onChange={(e) => setLeftover2(e.target.value)} />
-            </label>
-          </div>
+          <label className="flex flex-col gap-1">
+            <span className={label}>Chips taken (kg)</span>
+            <input
+              className={field}
+              type="number"
+              min="0"
+              step="0.001"
+              value={input2}
+              onChange={(e) => setInput2(e.target.value)}
+              required
+            />
+          </label>
         </>
-      )}
-
-      <div className="grid grid-cols-2 gap-3">
-        <label className="flex flex-col gap-1">
-          <span className={label}>Pack size (g / bag)</span>
-          <input className={field} type="number" min="0" step="0.1" value={packSizeG} onChange={(e) => setPackSizeG(e.target.value)} required />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className={label}>Bags filled</span>
-          <input className={field} type="number" min="1" step="1" value={bagsFilled} onChange={(e) => setBagsFilled(e.target.value)} required />
-        </label>
-      </div>
-
-      {preview && (
-        <p className="text-xs text-[var(--text-muted)]">
-          Consumed {preview.consumed.toFixed(2)} kg · packed {preview.packed.toFixed(2)} kg ·{" "}
-          <span className={preview.lossPct > 1 ? "font-semibold text-[var(--warn)]" : ""}>
-            {preview.lossPct.toFixed(2)}% loss{preview.lossPct > 1 ? " (over 1%)" : ""}
-          </span>
-        </p>
       )}
 
       {skippingFifo && (
@@ -233,7 +189,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
         disabled={busy}
         className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
       >
-        {busy ? "Saving…" : "Record packing run"}
+        {busy ? "Checking out…" : "Check out bulk"}
       </button>
     </form>
   );
