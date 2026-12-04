@@ -15,7 +15,7 @@ async function post(url: string, body: unknown) {
   return json.data;
 }
 
-const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
+const field = "field";
 
 export default function QcQueue({ hampers }: { hampers: Hamper[] }) {
   const router = useRouter();
@@ -104,14 +104,14 @@ export default function QcQueue({ hampers }: { hampers: Hamper[] }) {
               <button
                 disabled={busy === h.hamper_code}
                 onClick={() => decide(h.hamper_code, "approve")}
-                className="flex-1 rounded-lg bg-[var(--ok)] px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+                className="btn flex-1 bg-[var(--ok)] px-3 py-2 text-xs text-white"
               >
                 Approve
               </button>
               <button
                 disabled={busy === h.hamper_code}
                 onClick={() => decide(h.hamper_code, "reject")}
-                className="flex-1 rounded-lg border border-[var(--danger)] px-3 py-2 text-xs font-medium text-[var(--danger)] disabled:opacity-50"
+                className="btn flex-1 border border-[var(--danger)] px-3 py-2 text-xs text-[var(--danger)]"
               >
                 Reject to packer
               </button>

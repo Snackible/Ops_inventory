@@ -51,9 +51,17 @@ export async function listDispatches(limit = 50): Promise<Dispatch[]> {
   `) as Dispatch[];
 }
 
+export interface DispatchLineRow {
+  id: number;
+  kind: string;
+  ref: string;
+  qty: number;
+  run_code: string | null;
+}
+
 export async function getDispatch(
   code: string,
-): Promise<{ dispatch: Dispatch; lines: { kind: string; ref: string; qty: number; run_code: string | null }[] } | null> {
+): Promise<{ dispatch: Dispatch; lines: DispatchLineRow[] } | null> {
   const sql = getDb();
   const rows = (await sql`
     select id, dispatch_code, seq, customer_ref, order_ref, courier, tracking_no,
@@ -62,9 +70,84 @@ export async function getDispatch(
   `) as Dispatch[];
   if (rows.length === 0) return null;
   const lines = (await sql`
-    select kind, ref, qty, run_code from dispatch_lines where dispatch_code = ${code} order by id
-  `) as { kind: string; ref: string; qty: number; run_code: string | null }[];
+    select id, kind, ref, qty, run_code from dispatch_lines where dispatch_code = ${code} order by id
+  `) as DispatchLineRow[];
   return { dispatch: rows[0], lines };
+}
+
+export interface DispatchEditInput {
+  customerRef?: string | null;
+  orderRef?: string | null;
+  courier?: string | null;
+  trackingNo?: string | null;
+  invoiceNo?: string | null;
+  note?: string | null;
+}
+
+/** Admin correction to a logged dispatch. Header fields (customer/order ref,
+ *  courier, tracking, invoice, note) are plain metadata. A line's qty can also
+ *  be corrected: a carton line's change is applied to the exact run it was
+ *  drawn from (refused if that would take more than the run has left); a
+ *  hamper line's qty is just the record's own count and carries no ledger. */
+export async function updateDispatch(input: {
+  dispatchCode: string;
+  edit?: DispatchEditInput;
+  lineEdits?: { id: number; qty: number }[];
+  by?: string | null;
+}): Promise<{ dispatch: Dispatch; lines: DispatchLineRow[] }> {
+  const current = await getDispatch(input.dispatchCode);
+  if (!current) throw new Error(`Unknown dispatch ${input.dispatchCode}`);
+  const sql = getDb();
+
+  for (const le of input.lineEdits ?? []) {
+    if (!(Number.isInteger(le.qty) && le.qty > 0)) throw new Error("qty must be a positive whole number");
+    const line = current.lines.find((l) => l.id === le.id);
+    if (!line) throw new Error(`Unknown dispatch line ${le.id}`);
+    if (le.qty === line.qty) continue;
+    const delta = le.qty - line.qty;
+    if (line.kind === "carton") {
+      if (!line.run_code) throw new Error(`Line ${le.id} has no run to adjust`);
+      if (delta > 0) {
+        await takePackedStock({
+          sku: line.ref,
+          runCode: line.run_code,
+          qty: delta,
+          actor: input.by ?? null,
+          reason: `dispatch ${input.dispatchCode} adjusted`,
+        });
+      } else {
+        await sql`
+          insert into packed_stock (sku, run_code, qty, reason, actor)
+          values (${line.ref}, ${line.run_code}, ${-delta}, ${`dispatch ${input.dispatchCode} adjusted`}, ${input.by ?? null})
+        `;
+      }
+    }
+    await sql`update dispatch_lines set qty = ${le.qty} where id = ${le.id}`;
+  }
+
+  const e = input.edit ?? {};
+  const d = current.dispatch;
+  await sql`
+    update dispatches
+    set customer_ref = ${e.customerRef !== undefined ? e.customerRef : d.customer_ref},
+        order_ref = ${e.orderRef !== undefined ? e.orderRef : d.order_ref},
+        courier = ${e.courier !== undefined ? e.courier : d.courier},
+        tracking_no = ${e.trackingNo !== undefined ? e.trackingNo : d.tracking_no},
+        invoice_no = ${e.invoiceNo !== undefined ? e.invoiceNo : d.invoice_no},
+        note = ${e.note !== undefined ? e.note : d.note}
+    where dispatch_code = ${input.dispatchCode}
+  `;
+
+  const updated = await getDispatch(input.dispatchCode);
+  await audit({
+    actor: input.by ?? null,
+    action: "dispatch.edited",
+    entityType: "dispatch",
+    entityId: input.dispatchCode,
+    before: current,
+    after: updated,
+  });
+  return updated!;
 }
 
 /** Consume loose cartons of a SKU with carton FIFO, recording the runs used. */

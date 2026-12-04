@@ -31,7 +31,7 @@ function daysAgoStr(n: number) {
   return d.toISOString().slice(0, 10);
 }
 
-const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
+const field = "field";
 
 export default function ActivityLog({ allTypes }: { allTypes: string[] }) {
   const [from, setFrom] = useState(daysAgoStr(7));
@@ -77,15 +77,15 @@ export default function ActivityLog({ allTypes }: { allTypes: string[] }) {
         className="flex flex-wrap items-end gap-2"
       >
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-[var(--text-muted)]">From</span>
+          <span className="field-label">From</span>
           <input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={field} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-[var(--text-muted)]">To</span>
+          <span className="field-label">To</span>
           <input type="date" value={to} max={todayStr()} onChange={(e) => setTo(e.target.value)} className={field} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-[var(--text-muted)]">Type</span>
+          <span className="field-label">Type</span>
           <select value={type} onChange={(e) => setType(e.target.value)} className={field}>
             <option value="">All types</option>
             {allTypes.map((t) => (
@@ -98,7 +98,7 @@ export default function ActivityLog({ allTypes }: { allTypes: string[] }) {
         <button
           type="submit"
           disabled={loading}
-          className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+          className="btn btn-primary px-4 py-2"
         >
           {loading ? "Loading…" : "Filter"}
         </button>

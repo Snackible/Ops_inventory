@@ -99,6 +99,11 @@ body {
   color: var(--accent-soft-fg);
 }
 
+/* Digits in data tables line up instead of jittering column width row to row. */
+td {
+  font-variant-numeric: tabular-nums;
+}
+
 @layer components {
   .card {
     background: var(--panel-bg);

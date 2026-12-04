@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { QrCode } from "@phosphor-icons/react";
+import { QrCode, X } from "@phosphor-icons/react";
 import type { Batch } from "@/lib/batches";
 
 // Recent lots list on the Inward page. Admins can delete an accepted lot to
@@ -81,9 +81,10 @@ export default function RecentLots({
                   disabled={busy === b.batch_code}
                   onClick={() => remove(b.batch_code)}
                   title="Delete this lot"
-                  className="rounded-md px-1.5 py-0.5 text-xs text-[var(--text-muted)] hover:bg-[var(--danger-soft-bg)] hover:text-[var(--danger)] disabled:opacity-50"
+                  aria-label="Delete this lot"
+                  className="btn rounded-md px-1.5 py-0.5 text-[var(--text-muted)] hover:bg-[var(--danger-soft-bg)] hover:text-[var(--danger)]"
                 >
-                  {busy === b.batch_code ? "…" : "✕"}
+                  {busy === b.batch_code ? "…" : <X size={13} />}
                 </button>
               )}
             </span>

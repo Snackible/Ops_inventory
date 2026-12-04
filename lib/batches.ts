@@ -235,6 +235,89 @@ export async function deleteAcceptedBatch(input: {
   });
 }
 
+export interface BatchEditInput {
+  productName?: string;
+  mfgDate?: string | null;
+  arrivalDate?: string;
+  bestBefore?: string | null;
+  poRef?: string | null;
+  quantityKg?: number;
+}
+
+/** Admin correction to a lot already on file — a typo in the product name, a
+ *  wrong date, or a mis-weighed quantity. Flavour/vendor are baked into the
+ *  batch code and can't change here; status changes still go through
+ *  decideBatch. A quantity_kg change on an accepted batch is applied as a
+ *  signed correction to the stock ledger (never an overwrite), and is refused
+ *  if it would push remaining stock below zero. */
+export async function updateBatch(input: {
+  batchCode: string;
+  edit: BatchEditInput;
+  by?: string | null;
+}): Promise<Batch> {
+  const current = await getBatch(input.batchCode);
+  if (!current) throw new Error(`Unknown batch ${input.batchCode}`);
+
+  const e = input.edit;
+  if (e.quantityKg !== undefined && !(e.quantityKg > 0)) {
+    throw new Error("quantityKg must be positive");
+  }
+  if (e.arrivalDate !== undefined && !e.arrivalDate) {
+    throw new Error("arrivalDate is required");
+  }
+
+  const sql = getDb();
+
+  if (e.quantityKg !== undefined && current.status === "accepted") {
+    const delta = e.quantityKg - Number(current.quantity_kg);
+    if (delta !== 0) {
+      const remaining = await getBatchRemaining(input.batchCode);
+      if (remaining + delta < 0) {
+        throw new Error(
+          `Can't set quantity to ${e.quantityKg} kg — only ${remaining} kg is left to adjust`,
+        );
+      }
+      await sql`
+        insert into batch_stock (batch_code, qty_kg, reason, actor)
+        values (${input.batchCode}, ${delta}, 'correction', ${input.by ?? null})
+      `;
+    }
+  }
+
+  const next = {
+    productName: e.productName ?? current.product_name,
+    mfgDate: e.mfgDate !== undefined ? e.mfgDate : current.mfg_date,
+    arrivalDate: e.arrivalDate ?? current.arrival_date,
+    bestBefore: e.bestBefore !== undefined ? e.bestBefore : current.best_before,
+    poRef: e.poRef !== undefined ? e.poRef : current.po_ref,
+    quantityKg: e.quantityKg ?? Number(current.quantity_kg),
+  };
+
+  const rows = (await sql`
+    update batches
+    set product_name = ${next.productName}, mfg_date = ${next.mfgDate},
+        arrival_date = ${next.arrivalDate}, best_before = ${next.bestBefore},
+        po_ref = ${next.poRef}, quantity_kg = ${next.quantityKg}
+    where batch_code = ${input.batchCode}
+    returning id, batch_code, seq, flavour_code, product_name, vendor_code,
+      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
+      status, registered_by, decided_by, decided_at::text as decided_at,
+      decision_note, created_at::text as created_at
+  `) as Batch[];
+  const updated = rows[0];
+
+  await audit({
+    actor: input.by ?? null,
+    action: "batch.edited",
+    entityType: "batch",
+    entityId: input.batchCode,
+    before: current,
+    after: updated,
+  });
+  return updated;
+}
+
 // -- Raw-stock ledger + M3 -> M4 handoff -------------------------------------
 
 export async function getBatchRemaining(batchCode: string): Promise<number> {

@@ -204,8 +204,7 @@ export default async function Home({
   return (
     <AppShell user={user}>
       <header>
-        <p className="eyebrow">Operations</p>
-        <h1 className="mt-1 text-[1.75rem] font-semibold leading-tight tracking-tight">
+        <h1 className="text-[1.75rem] font-semibold leading-tight tracking-tight">
           Welcome back, {first}
         </h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
@@ -256,7 +255,7 @@ export default async function Home({
               name="from"
               defaultValue={from}
               max={to}
-              className="rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 py-1.5 text-xs"
+              className="field px-2.5 py-1.5 text-xs"
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -266,10 +265,10 @@ export default async function Home({
               name="to"
               defaultValue={to}
               max={todayStr()}
-              className="rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 py-1.5 text-xs"
+              className="field px-2.5 py-1.5 text-xs"
             />
           </label>
-          <button className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)]">
+          <button className="btn btn-primary px-3 py-1.5 text-xs">
             Apply
           </button>
         </form>

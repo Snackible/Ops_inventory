@@ -37,8 +37,8 @@ async function post(url: string, body: unknown) {
   return json.data;
 }
 
-const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
-const label = "text-xs font-medium text-[var(--text-muted)]";
+const field = "field";
+const label = "field-label";
 
 export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
   const router = useRouter();
@@ -199,7 +199,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
             type="button"
             onClick={() => setCameraOn((v) => !v)}
             title={cameraOn ? "Stop camera scan" : "Scan with camera instead"}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ${
+            className={`btn flex items-center gap-1.5 px-3 py-2 ${
               cameraOn
                 ? "bg-[var(--danger-soft-bg)] text-[var(--danger)]"
                 : "bg-[var(--panel-border)] text-[var(--text-secondary)]"
@@ -296,7 +296,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+        className="btn btn-primary w-full px-4 py-2.5"
       >
         {busy ? "Checking out…" : "Check out bulk"}
       </button>

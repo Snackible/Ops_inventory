@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Warning } from "@phosphor-icons/react";
 
 // Step 2 of packing: a run that's been checked out (bulk taken, nothing packed
 // yet) shows up here until it's returned — leftover weighed back in, pack size
@@ -36,8 +37,8 @@ async function patch(code: string, body: unknown) {
   return json.data;
 }
 
-const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
-const label = "text-xs font-medium text-[var(--text-muted)]";
+const field = "field";
+const label = "field-label";
 
 export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
   const router = useRouter();
@@ -46,7 +47,7 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
   const [bags, setBags] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<Record<string, string>>({});
-  const [result, setResult] = useState<Record<string, string>>({});
+  const [result, setResult] = useState<Record<string, { pct: number; flagged: boolean }>>({});
 
   if (runs.length === 0) return null;
 
@@ -65,7 +66,7 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
       });
       setResult((r) => ({
         ...r,
-        [run.run_code]: `Packed · ${data.run.loss_pct}% loss${data.run.loss_flagged ? " ⚠️ over 1%" : ""}`,
+        [run.run_code]: { pct: data.run.loss_pct, flagged: data.run.loss_flagged },
       }));
       router.refresh();
     } catch (e) {
@@ -95,8 +96,16 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
             )}
 
             {done ? (
-              <div className="mt-2 rounded-lg border border-[var(--ok)] bg-[var(--ok-soft-bg)] px-3 py-1.5 text-xs text-[var(--ok)]">
-                {result[run.run_code]}
+              <div
+                className={`mt-2 flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
+                  result[run.run_code].flagged
+                    ? "border-[var(--warn)] bg-[var(--warn-soft-bg)] text-[var(--warn)]"
+                    : "border-[var(--ok)] bg-[var(--ok-soft-bg)] text-[var(--ok)]"
+                }`}
+              >
+                {result[run.run_code].flagged && <Warning size={14} weight="fill" />}
+                Packed · {result[run.run_code].pct}% loss
+                {result[run.run_code].flagged && " (over 1%)"}
               </div>
             ) : (
               <>
@@ -172,7 +181,7 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
                   type="button"
                   disabled={busy === run.run_code || !packSize[run.run_code] || !bags[run.run_code]}
                   onClick={() => submitReturn(run)}
-                  className="mt-3 w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+                  className="btn btn-primary mt-3 w-full px-4 py-2.5"
                 >
                   {busy === run.run_code ? "Returning…" : "Return & complete"}
                 </button>

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { X } from "@phosphor-icons/react";
 
 export interface BoxOption {
   id: string;
@@ -33,7 +34,7 @@ async function post(url: string, body: unknown) {
   return json.data;
 }
 
-const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
+const field = "field";
 
 export default function HamperForm({
   boxes,
@@ -116,7 +117,7 @@ export default function HamperForm({
 
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-[var(--text-muted)]">Box preset</span>
+          <span className="field-label">Box preset</span>
           <select className={field} value={boxId} onChange={(e) => setBoxId(e.target.value)} required>
             <option value="">Select box…</option>
             {boxes.map((b) => (
@@ -128,13 +129,13 @@ export default function HamperForm({
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-[var(--text-muted)]">How many hampers</span>
+          <span className="field-label">How many hampers</span>
           <input className={field} type="number" min="1" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} required />
         </label>
       </div>
 
       <div className="space-y-2">
-        <span className="text-xs font-medium text-[var(--text-muted)]">
+        <span className="field-label">
           Items per hamper{box?.maxItems ? ` (${itemsPerHamper}/${box.maxItems})` : ""}
         </span>
         {lines.map((l, idx) => (
@@ -163,9 +164,10 @@ export default function HamperForm({
               <button
                 type="button"
                 onClick={() => setLines((ls) => ls.filter((_, i) => i !== idx))}
-                className="rounded-lg border border-[var(--panel-border)] px-2 text-sm text-[var(--text-muted)]"
+                aria-label="Remove this item line"
+                className="btn btn-ghost px-2 py-0"
               >
-                ×
+                <X size={13} />
               </button>
             )}
           </div>
@@ -181,7 +183,7 @@ export default function HamperForm({
 
       {addOns.length > 0 && (
         <div className="space-y-1">
-          <span className="text-xs font-medium text-[var(--text-muted)]">Add-ons</span>
+          <span className="field-label">Add-ons</span>
           <div className="flex flex-wrap gap-3">
             {addOns.map((a) => (
               <label key={a.id} className="flex items-center gap-1.5 text-sm">
@@ -215,7 +217,7 @@ export default function HamperForm({
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+        className="btn btn-primary w-full px-4 py-2.5"
       >
         {busy ? "Submitting…" : "Submit hamper batch for QC"}
       </button>

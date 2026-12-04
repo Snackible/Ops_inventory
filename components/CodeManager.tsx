@@ -83,13 +83,13 @@ export default function CodeManager({ codes }: { codes: FlavourCode[] }) {
           }}
         >
           <input
-            className="flex-1 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm"
+            className="field flex-1"
             placeholder="Flavour name (e.g. Smoky BBQ Ragi Chips)"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <input
-            className="flex-1 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm"
+            className="field flex-1"
             placeholder="Category / line (e.g. Ragi Chips)"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -97,7 +97,7 @@ export default function CodeManager({ codes }: { codes: FlavourCode[] }) {
           <button
             type="submit"
             disabled={busy || !name.trim()}
-            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+            className="btn btn-primary px-4 py-2"
           >
             Suggest
           </button>
@@ -114,7 +114,7 @@ export default function CodeManager({ codes }: { codes: FlavourCode[] }) {
             {suggested.map((c) => (
               <li key={c.code} className="card flex flex-wrap items-center gap-2 p-3">
                 <input
-                  className="w-16 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2 py-1 text-center font-mono text-sm uppercase"
+                  className="field w-16 px-2 py-1 text-center font-mono uppercase"
                   maxLength={2}
                   value={overrides[c.code] ?? c.code}
                   onChange={(e) =>
@@ -137,7 +137,7 @@ export default function CodeManager({ codes }: { codes: FlavourCode[] }) {
                       }),
                     )
                   }
-                  className="rounded-lg bg-[var(--ok)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  className="btn bg-[var(--ok)] px-3 py-1.5 text-xs text-white"
                 >
                   Confirm
                 </button>
@@ -146,7 +146,7 @@ export default function CodeManager({ codes }: { codes: FlavourCode[] }) {
                   onClick={() =>
                     run(() => api(`/api/master/flavour-codes/${c.code}`, "PATCH", { action: "retire" }))
                   }
-                  className="rounded-lg border border-[var(--panel-border)] px-3 py-1.5 text-xs text-[var(--text-muted)] disabled:opacity-50"
+                  className="btn btn-ghost px-3 py-1.5 text-xs"
                 >
                   Discard
                 </button>
@@ -163,7 +163,7 @@ export default function CodeManager({ codes }: { codes: FlavourCode[] }) {
             Confirmed ({confirmed.length})
           </h2>
           <input
-            className="w-40 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2 py-1 text-xs"
+            className="field w-40 px-2 py-1 text-xs"
             placeholder="Search…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

@@ -96,7 +96,7 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
           )}
 
           <input
-            className="mt-3 w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm"
+            className="field mt-3 w-full"
             placeholder="Note (reason for hold/reject)…"
             value={notes[b.batch_code] ?? ""}
             onChange={(e) => setNotes((n) => ({ ...n, [b.batch_code]: e.target.value }))}
@@ -106,21 +106,21 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
             <button
               disabled={busy === b.batch_code}
               onClick={() => decide(b.batch_code, "accept")}
-              className="flex-1 rounded-lg bg-[var(--ok)] px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+              className="btn flex-1 bg-[var(--ok)] px-3 py-2 text-xs text-white"
             >
               Accept
             </button>
             <button
               disabled={busy === b.batch_code}
               onClick={() => decide(b.batch_code, "hold")}
-              className="flex-1 rounded-lg bg-[var(--warn)] px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+              className="btn flex-1 bg-[var(--warn)] px-3 py-2 text-xs text-white"
             >
               Hold
             </button>
             <button
               disabled={busy === b.batch_code}
               onClick={() => decide(b.batch_code, "reject")}
-              className="flex-1 rounded-lg border border-[var(--danger)] px-3 py-2 text-xs font-medium text-[var(--danger)] disabled:opacity-50"
+              className="btn flex-1 border border-[var(--danger)] px-3 py-2 text-xs text-[var(--danger)]"
             >
               Reject
             </button>

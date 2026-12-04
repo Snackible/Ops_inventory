@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { X } from "@phosphor-icons/react";
 
 export interface HamperOption {
   hamper_code: string;
@@ -29,7 +30,7 @@ async function post(url: string, body: unknown) {
   return json.data;
 }
 
-const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
+const field = "field";
 
 export default function DispatchForm({
   hampers,
@@ -93,7 +94,7 @@ export default function DispatchForm({
       )}
 
       <div>
-        <span className="text-xs font-medium text-[var(--text-muted)]">Approved hampers</span>
+        <span className="field-label">Approved hampers</span>
         {hampers.length === 0 ? (
           <p className="mt-1 text-sm text-[var(--text-muted)]">None waiting to ship.</p>
         ) : (
@@ -116,7 +117,7 @@ export default function DispatchForm({
       </div>
 
       <div className="space-y-2">
-        <span className="text-xs font-medium text-[var(--text-muted)]">Loose cartons (optional)</span>
+        <span className="field-label">Loose cartons (optional)</span>
         {cartons.map((c, idx) => (
           <div key={idx} className="flex gap-2">
             <select
@@ -141,9 +142,10 @@ export default function DispatchForm({
             <button
               type="button"
               onClick={() => setCartons((cs) => cs.filter((_, i) => i !== idx))}
-              className="rounded-lg border border-[var(--panel-border)] px-2 text-sm text-[var(--text-muted)]"
+              aria-label="Remove this carton line"
+              className="btn btn-ghost px-2 py-0"
             >
-              ×
+              <X size={13} />
             </button>
           </div>
         ))}
@@ -166,7 +168,7 @@ export default function DispatchForm({
       <button
         type="submit"
         disabled={busy}
-        className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+        className="btn btn-primary w-full px-4 py-2.5"
       >
         {busy ? "Logging…" : "Log dispatch"}
       </button>

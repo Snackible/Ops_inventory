@@ -1,7 +1,8 @@
 import { getDb } from "./db";
 import { logEvent, EVENT_TYPES } from "./events";
+import { audit } from "./audit";
 import { getBatch, getBatchRemaining, getOldestOpenBatch, takeBatchStock, returnBatchStock } from "./batches";
-import { addPackedStock } from "./packedStock";
+import { addPackedStock, takePackedStock } from "./packedStock";
 
 // Packing runs: draw raw kg from accepted batches (M3), fill bags, weigh the
 // leftover, flag loss over 1%, and write the packed bags to the shared packed_stock
@@ -273,6 +274,131 @@ export async function returnPacking(input: ReturnPackingInput): Promise<PackingR
     });
   }
 
+  return updated;
+}
+
+export interface PackingRunEditInput {
+  packSizeG?: number;
+  bagsFilled?: number;
+  /** batchCode -> corrected leftover kg for that source. Omitted = unchanged. */
+  leftovers?: Record<string, number>;
+}
+
+/** Admin correction to a completed run: pack size, bag count, or how much bulk
+ *  actually came back from a source batch. Recomputes consumed/packed/loss
+ *  from scratch and applies only the deltas to the packed-bag and raw-kg
+ *  ledgers, so a correction that would push either below zero — because a
+ *  later run or dispatch has already drawn on it — is refused instead of
+ *  silently corrupting stock. A pack-size change big enough to change the SKU
+ *  isn't supported here, since that SKU is the packed-stock ledger's key. */
+export async function updatePackingRun(input: {
+  runCode: string;
+  edit: PackingRunEditInput;
+  by?: string | null;
+}): Promise<PackingRun> {
+  const current = await getPackingRun(input.runCode);
+  if (!current) throw new Error(`Unknown packing run ${input.runCode}`);
+  if (current.status !== "completed") throw new Error("Only a completed run can be corrected");
+
+  const e = input.edit;
+  const sql = getDb();
+
+  const packSizeG = e.packSizeG ?? Number(current.pack_size_g);
+  const bagsFilled = e.bagsFilled ?? current.bags_filled!;
+  if (!(packSizeG > 0)) throw new Error("packSizeG must be positive");
+  if (!Number.isInteger(bagsFilled) || bagsFilled <= 0) {
+    throw new Error("bagsFilled must be a positive whole number");
+  }
+
+  const resolved = current.sources.map((s) => {
+    const inputKg = Number(s.input_kg);
+    const leftover =
+      e.leftovers && s.batch_code in e.leftovers ? round3(e.leftovers[s.batch_code]) : Number(s.leftover_kg);
+    if (leftover < 0 || leftover > inputKg) {
+      throw new Error(`Leftover for ${s.batch_code} (${leftover} kg) must be between 0 and ${inputKg} kg`);
+    }
+    return { ...s, newLeftover: leftover, newConsumed: round3(inputKg - leftover) };
+  });
+
+  const consumedTotal = round3(resolved.reduce((a, s) => a + s.newConsumed, 0));
+  if (consumedTotal <= 0) throw new Error("This run would consume no stock");
+  const packedKg = round3((bagsFilled * packSizeG) / 1000);
+  if (packedKg > consumedTotal) {
+    throw new Error(`Packed weight (${packedKg} kg) would exceed consumed (${consumedTotal} kg) — check the numbers`);
+  }
+  const lossKg = round3(consumedTotal - packedKg);
+  const lossPct = round3((lossKg / consumedTotal) * 100);
+  const lossFlagged = lossPct > LOSS_FLAG_PCT;
+  const sku = `${current.flavour_code}-${Math.round(packSizeG)}g`;
+  if (sku !== current.sku) {
+    throw new Error("Changing the pack size enough to change the SKU isn't supported here — start a new run instead");
+  }
+
+  for (const s of resolved) {
+    const delta = round3(s.newLeftover - Number(s.leftover_kg));
+    if (delta === 0) continue;
+    if (delta > 0) {
+      await returnBatchStock({
+        batchCode: s.batch_code,
+        qtyKg: delta,
+        actor: input.by ?? null,
+        reason: `packing return ${input.runCode} adjusted`,
+      });
+    } else {
+      await takeBatchStock({
+        batchCode: s.batch_code,
+        qtyKg: -delta,
+        actor: input.by ?? null,
+        reason: `packing return ${input.runCode} adjusted`,
+      });
+    }
+    await sql`
+      update packing_run_sources
+      set leftover_kg = ${s.newLeftover}, consumed_kg = ${s.newConsumed}
+      where run_code = ${input.runCode} and batch_code = ${s.batch_code} and role = ${s.role}
+    `;
+  }
+
+  const bagsDelta = bagsFilled - (current.bags_filled ?? 0);
+  if (bagsDelta !== 0) {
+    if (bagsDelta > 0) {
+      await sql`
+        insert into packed_stock (sku, run_code, qty, reason, actor)
+        values (${sku}, ${input.runCode}, ${bagsDelta}, 'correction', ${input.by ?? null})
+      `;
+    } else {
+      await takePackedStock({
+        sku,
+        runCode: input.runCode,
+        qty: -bagsDelta,
+        actor: input.by ?? null,
+        reason: "packing correction",
+      });
+    }
+  }
+
+  const updatedRows = (await sql`
+    update packing_runs
+    set pack_size_g = ${packSizeG}, bags_filled = ${bagsFilled},
+        consumed_kg = ${consumedTotal}, packed_kg = ${packedKg},
+        leftover_kg = ${round3(resolved.reduce((a, s) => a + s.newLeftover, 0))},
+        loss_kg = ${lossKg}, loss_pct = ${lossPct}, loss_flagged = ${lossFlagged}
+    where run_code = ${input.runCode}
+    returning id, run_code, run_no, primary_batch_code, flavour_code, sku, pack_size_g,
+      bags_filled, consumed_kg, packed_kg, leftover_kg, loss_kg, loss_pct,
+      loss_flagged, fifo_skipped, fifo_reason, packed_by, status,
+      created_at::text as created_at, returned_at::text as returned_at
+  `) as PackingRun[];
+  const updated = updatedRows[0];
+
+  await audit({
+    actor: input.by ?? null,
+    action: "packing.edited",
+    entityType: "run",
+    entityId: input.runCode,
+    before: current,
+    after: updated,
+  });
   return updated;
 }
 

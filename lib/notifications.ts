@@ -96,15 +96,17 @@ const RULES: Record<string, Rule> = {
  */
 export async function processNewEvents(): Promise<number> {
   const sql = getDb();
-  const cur = (await sql`select last_event_id from notification_cursor where id = 1`) as {
-    last_event_id: number;
-  }[];
-  const since = cur[0]?.last_event_id ?? 0;
-
+  // Cursor lookup + event fetch folded into one round trip (Neon's HTTP driver
+  // pays a per-query latency cost, and this runs on every notification poll).
   const events = (await sql`
-    select id, type, actor, entity_type, entity_id, payload
-    from events where id > ${since}
-    order by id asc limit 500
+    with cur as (
+      select coalesce((select last_event_id from notification_cursor where id = 1), 0) as since
+    )
+    select e.id, e.type, e.actor, e.entity_type, e.entity_id, e.payload
+    from events e, cur
+    where e.id > cur.since
+    order by e.id asc
+    limit 500
   `) as EventRow[];
   if (events.length === 0) return 0;
 

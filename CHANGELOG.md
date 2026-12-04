@@ -4,6 +4,24 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.2.0 — 2026-12-04
+
+- Admin: edit past entries — correct an inward lot, hamper batch, dispatch
+  record or completed pack run already on file. Metadata fields (names, refs,
+  dates, notes) are a plain update; quantity-type fields (kg, bag counts,
+  bulk returned) are applied as ledger corrections and refused if they'd push
+  stock below zero.
+- Inward: QR lot label can be saved as a PNG image, not just printed; the
+  print no longer stretches to fill a whole page.
+- `/api/notifications` was paying three sequential DB round trips per poll;
+  folded two into one query.
+- Consistency pass across the app: shared `.field`/`.btn` classes restored
+  where components had drifted to hand-rolled styling (several inputs had
+  silently lost their focus ring), Phosphor icons in place of unicode
+  glyphs/emoji, tabular numerals in tables.
+- Login: redesigned with a branded split-screen layout instead of a plain
+  centered card.
+
 ## 1.1.0 — 2026-12-04
 
 - Version tracking: app version + commit shown in the footer, this changelog.

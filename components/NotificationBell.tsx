@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Bell } from "@phosphor-icons/react";
 
 interface Notification {
   id: number;
@@ -67,9 +68,7 @@ export default function NotificationBell() {
         className="relative flex h-7 w-7 items-center justify-center text-[var(--text-muted)] hover:text-[var(--accent)]"
         aria-label="Notifications"
       >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5 2 6H4c.5-1 2-2 2-6zM9.5 19a2.5 2.5 0 0 0 5 0" />
-        </svg>
+        <Bell size={19} weight={unread > 0 ? "fill" : "regular"} />
         {unread > 0 && (
           <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[9px] font-semibold text-[var(--accent-fg)]">
             {unread > 9 ? "9+" : unread}

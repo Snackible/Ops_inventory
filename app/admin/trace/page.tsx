@@ -48,9 +48,9 @@ export default async function TracePage({
           name="q"
           defaultValue={q ?? ""}
           placeholder="PR07-00042 · PR07-00042-03 · PR07-57g"
-          className="flex-1 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm"
+          className="field flex-1"
         />
-        <button className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)]">
+        <button className="btn btn-primary px-4 py-2">
           Trace
         </button>
       </form>

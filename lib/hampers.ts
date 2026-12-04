@@ -87,6 +87,104 @@ async function consumeSku(sku: string, totalBags: number, hamperCode: string, ac
   }
 }
 
+/** Reverse part of what a hamper consumed for one SKU — credits bags back to
+ *  the same runs it took from, for a quantity-correction edit. */
+async function giveBackSku(sku: string, qty: number, hamperCode: string, actor: string | null) {
+  const sql = getDb();
+  const taken = (await sql`
+    select run_code, -sum(qty)::int as taken
+    from packed_stock
+    where sku = ${sku} and qty < 0 and reason like ${`hamper ${hamperCode}%`}
+    group by run_code
+    having sum(qty) < 0
+    order by run_code desc
+  `) as { run_code: string; taken: number }[];
+  let need = qty;
+  for (const t of taken) {
+    if (need <= 0) break;
+    const give = Math.min(need, t.taken);
+    await sql`
+      insert into packed_stock (sku, run_code, qty, reason, actor)
+      values (${sku}, ${t.run_code}, ${give}, ${`hamper ${hamperCode} qty adjusted`}, ${actor})
+    `;
+    need -= give;
+  }
+  if (need > 0) {
+    throw new Error(`Can't reduce ${sku} by ${qty} — this batch only drew ${qty - need} of it`);
+  }
+}
+
+export interface HamperEditInput {
+  boxName?: string;
+  clientRef?: string | null;
+  itemsPerHamper?: number;
+  quantity?: number;
+}
+
+/** Admin correction to a hamper batch already on file. Box name, client ref and
+ *  items-per-hamper are plain fields. A quantity change draws more packed stock
+ *  (FIFO, same as building fresh units) or credits stock back to the runs this
+ *  batch originally took from — refused if there isn't enough of either to
+ *  cover the change. */
+export async function updateHamper(input: {
+  hamperCode: string;
+  edit: HamperEditInput;
+  by?: string | null;
+}): Promise<Hamper> {
+  const current = await getHamper(input.hamperCode);
+  if (!current) throw new Error(`Unknown hamper ${input.hamperCode}`);
+  const { hamper, items } = current;
+  const e = input.edit;
+  if (e.quantity !== undefined && !(Number.isInteger(e.quantity) && e.quantity > 0)) {
+    throw new Error("quantity must be a positive whole number");
+  }
+  if (e.itemsPerHamper !== undefined && !(Number.isInteger(e.itemsPerHamper) && e.itemsPerHamper > 0)) {
+    throw new Error("itemsPerHamper must be a positive whole number");
+  }
+
+  if (e.quantity !== undefined && e.quantity !== hamper.quantity) {
+    const packedItems = items.filter((i) => !i.is_addon && i.sku);
+    if (packedItems.length === 0) throw new Error("This batch has no packed items to adjust stock for");
+    const deltaUnits = e.quantity - hamper.quantity;
+    for (const i of packedItems) {
+      const deltaBags = i.qty_per_hamper * deltaUnits;
+      if (deltaBags === 0) continue;
+      if (deltaBags > 0) {
+        const avail = (await getPackedStockBySku(i.sku!))[0]?.remaining ?? 0;
+        if (avail < deltaBags) {
+          throw new Error(`Not enough packed ${i.sku}: need ${deltaBags} more, have ${avail}`);
+        }
+        await consumeSku(i.sku!, deltaBags, input.hamperCode, input.by ?? null);
+      } else {
+        await giveBackSku(i.sku!, -deltaBags, input.hamperCode, input.by ?? null);
+      }
+    }
+  }
+
+  const sql = getDb();
+  const rows = (await sql`
+    update hampers
+    set box_name = ${e.boxName ?? hamper.box_name},
+        client_ref = ${e.clientRef !== undefined ? e.clientRef : hamper.client_ref},
+        items_per_hamper = ${e.itemsPerHamper ?? hamper.items_per_hamper},
+        quantity = ${e.quantity ?? hamper.quantity}
+    where hamper_code = ${input.hamperCode}
+    returning id, hamper_code, seq, box_name, box_preset_id, quantity, items_per_hamper,
+      over_limit, over_limit_reason, status, client_ref, packed_by, created_at
+  `) as Hamper[];
+  const updated = rows[0];
+
+  await audit({
+    actor: input.by ?? null,
+    action: "hamper.edited",
+    entityType: "hamper",
+    entityId: input.hamperCode,
+    before: hamper,
+    after: updated,
+  });
+  return updated;
+}
+
 /**
  * Create a hamper batch: N identical hampers from a box preset. Over the box's
  * item limit is allowed only with a reason. Checks stock up front so it never

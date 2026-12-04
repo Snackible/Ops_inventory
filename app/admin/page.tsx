@@ -60,8 +60,7 @@ export default async function AdminPage({
     dbReady = false;
   }
 
-  const field =
-    "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2.5 py-1.5 text-xs";
+  const field = "field px-2.5 py-1.5 text-xs";
 
   return (
     <AppShell user={user}>
@@ -70,10 +69,7 @@ export default async function AdminPage({
           <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">Live inventory, plus analytics by item and by vendor.</p>
         </div>
-        <Link
-          href="/admin/logs"
-          className="rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-medium text-[var(--accent-fg)]"
-        >
+        <Link href="/admin/logs" className="btn btn-primary px-3 py-2 text-xs">
           Activity log →
         </Link>
       </div>
@@ -181,7 +177,7 @@ export default async function AdminPage({
           <span className="text-[11px] font-medium text-[var(--text-muted)]">To</span>
           <input type="date" name="to" defaultValue={to} max={todayStr()} className={field} />
         </label>
-        <button className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)]">
+        <button className="btn btn-primary px-3 py-1.5 text-xs">
           Apply
         </button>
       </form>
@@ -302,6 +298,10 @@ export default async function AdminPage({
         ·{" "}
         <Link href="/admin/output" className="hover:text-[var(--accent)]">
           Daily output
+        </Link>{" "}
+        ·{" "}
+        <Link href="/admin/edit" className="hover:text-[var(--accent)]">
+          Edit past entries
         </Link>
       </p>
     </AppShell>

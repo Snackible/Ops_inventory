@@ -344,8 +344,8 @@ export default function InwardForm({
     }
   }
 
-  const field = "rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm";
-  const label = "text-xs font-medium text-[var(--text-muted)]";
+  const field = "field";
+  const label = "field-label";
 
   const flavourSearchOptions: SearchableOption[] = flavourOptions.map((f) => ({
     value: f.code,
@@ -432,7 +432,7 @@ export default function InwardForm({
                   type="button"
                   disabled={addBusy || !newFlavourName.trim()}
                   onClick={addFlavour}
-                  className="flex-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] disabled:opacity-50"
+                  className="btn btn-primary flex-1 px-3 py-1.5 text-xs"
                 >
                   {addBusy ? "Suggesting…" : "Suggest code"}
                 </button>
@@ -475,7 +475,7 @@ export default function InwardForm({
                   type="button"
                   disabled={addBusy || !newVendorName.trim()}
                   onClick={addVendor}
-                  className="flex-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-fg)] disabled:opacity-50"
+                  className="btn btn-primary flex-1 px-3 py-1.5 text-xs"
                 >
                   {addBusy ? "Adding…" : "Add vendor"}
                 </button>
@@ -625,7 +625,7 @@ export default function InwardForm({
       <button
         type="submit"
         disabled={busy || noMasters || !flavourCode || !vendorCode || invoiceUploading || labelPhotoUploading}
-        className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
+        className="btn btn-primary w-full px-4 py-2.5"
       >
         {busy ? "Registering…" : "Register bulk lot"}
       </button>
