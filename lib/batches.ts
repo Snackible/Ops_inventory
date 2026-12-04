@@ -71,6 +71,7 @@ export async function registerBatch(input: {
   mfgDate?: string | null;
   bestBefore?: string | null;
   poRef?: string | null;
+  labelPhotoUrl?: string | null;
   invoiceUrl?: string | null;
   registeredBy?: string | null;
 }): Promise<Batch> {
@@ -84,12 +85,12 @@ export async function registerBatch(input: {
   const rows = (await sql`
     insert into batches (
       batch_code, seq, flavour_code, product_name, vendor_code, quantity_kg,
-      mfg_date, arrival_date, best_before, po_ref, invoice_url, registered_by
+      mfg_date, arrival_date, best_before, po_ref, label_photo_url, invoice_url, registered_by
     ) values (
       ${batchCode}, ${seq}, ${input.flavourCode.toUpperCase()}, ${input.productName},
       ${input.vendorCode}, ${input.quantityKg}, ${input.mfgDate ?? null},
       ${input.arrivalDate}, ${input.bestBefore ?? null}, ${input.poRef ?? null},
-      ${input.invoiceUrl ?? null}, ${input.registeredBy ?? null}
+      ${input.labelPhotoUrl ?? null}, ${input.invoiceUrl ?? null}, ${input.registeredBy ?? null}
     )
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,

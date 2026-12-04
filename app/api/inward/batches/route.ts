@@ -4,7 +4,7 @@ import { ok, fail, route } from "@/lib/api";
 
 // GET  /api/inward/batches?status=pending|accepted|held|rejected
 // POST /api/inward/batches  { flavourCode, vendorCode, productName, quantityKg,
-//                             arrivalDate, mfgDate?, bestBefore?, poRef?, invoiceUrl? }
+//                             arrivalDate, mfgDate?, bestBefore?, poRef?, labelPhotoUrl?, invoiceUrl? }
 export async function GET(req: Request) {
   return route(async () => {
     const status = new URL(req.url).searchParams.get("status") as BatchStatus | null;
@@ -35,6 +35,7 @@ export async function POST(req: Request) {
       mfgDate: b.mfgDate ?? null,
       bestBefore: b.bestBefore ?? null,
       poRef: b.poRef ?? null,
+      labelPhotoUrl: typeof b.labelPhotoUrl === "string" ? b.labelPhotoUrl : null,
       invoiceUrl: typeof b.invoiceUrl === "string" ? b.invoiceUrl : null,
       registeredBy: user.username,
     });

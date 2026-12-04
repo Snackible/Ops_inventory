@@ -89,6 +89,9 @@ export default function InwardForm({
   const [invoiceUrl, setInvoiceUrl] = useState<string | null>(null);
   const [invoiceName, setInvoiceName] = useState<string | null>(null);
   const [invoiceUploading, setInvoiceUploading] = useState(false);
+  const [labelPhotoUrl, setLabelPhotoUrl] = useState<string | null>(null);
+  const [labelPhotoName, setLabelPhotoName] = useState<string | null>(null);
+  const [labelPhotoUploading, setLabelPhotoUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
@@ -276,6 +279,33 @@ export default function InwardForm({
     setInvoiceName(null);
   }
 
+  async function onLabelPhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLabelPhotoName(file.name);
+    setLabelPhotoUrl(null);
+    setLabelPhotoUploading(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/photos", { method: "POST", body: form });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.ok === false) throw new Error(json.error ?? `Upload failed (${res.status})`);
+      setLabelPhotoUrl(json.data.photo.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't upload the label photo");
+      setLabelPhotoName(null);
+    } finally {
+      setLabelPhotoUploading(false);
+    }
+  }
+
+  function clearLabelPhoto() {
+    setLabelPhotoUrl(null);
+    setLabelPhotoName(null);
+  }
+
   const poRefToSend = poSelection === OTHER_PO ? poRef.trim() || null : poSelection
     ? poOptions.find((p) => p.id === poSelection)?.poNumber ?? null
     : null;
@@ -295,6 +325,7 @@ export default function InwardForm({
         mfgDate: mfgDate || null,
         bestBefore: bestBefore || null,
         poRef: poRefToSend,
+        labelPhotoUrl,
         invoiceUrl,
       });
       setCreated(data.batch.batch_code);
@@ -304,6 +335,7 @@ export default function InwardForm({
       setPoSelection("");
       setPoRef("");
       clearInvoice();
+      clearLabelPhoto();
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -558,9 +590,33 @@ export default function InwardForm({
         </span>
       </label>
 
-      <p className="text-xs text-[var(--text-muted)]">
-        Label photo upload comes with M7 (Notifications &amp; photos).
-      </p>
+      <label className="flex flex-col gap-1">
+        <span className={label}>Vendor label photo (optional)</span>
+        <div className="flex items-center gap-2">
+          <input
+            type="file"
+            accept="image/*"
+            onChange={onLabelPhotoChange}
+            className="flex-1 text-xs text-[var(--text-muted)]"
+          />
+          {labelPhotoUploading && <span className="text-xs text-[var(--text-muted)]">Uploading…</span>}
+          {labelPhotoUrl && !labelPhotoUploading && (
+            <button
+              type="button"
+              onClick={clearLabelPhoto}
+              className="shrink-0 text-xs text-[var(--danger)] hover:underline"
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        {labelPhotoUrl && !labelPhotoUploading && (
+          <span className="text-xs text-[var(--ok)]">Uploaded{labelPhotoName ? `: ${labelPhotoName}` : ""}</span>
+        )}
+        <span className="text-[11px] text-[var(--text-muted)]">
+          A photo of the vendor&apos;s own label on the sack, for the admin/QC check.
+        </span>
+      </label>
 
       {!flavourCode || !vendorCode ? (
         <p className="text-xs text-[var(--text-muted)]">Pick a flavour and vendor to register this lot.</p>
@@ -568,7 +624,7 @@ export default function InwardForm({
 
       <button
         type="submit"
-        disabled={busy || noMasters || !flavourCode || !vendorCode || invoiceUploading}
+        disabled={busy || noMasters || !flavourCode || !vendorCode || invoiceUploading || labelPhotoUploading}
         className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-50"
       >
         {busy ? "Registering…" : "Register bulk lot"}
