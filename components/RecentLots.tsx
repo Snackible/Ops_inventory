@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { QrCode } from "@phosphor-icons/react";
 import type { Batch } from "@/lib/batches";
 
 // Recent lots list on the Inward page. Admins can delete an accepted lot to
@@ -65,6 +67,14 @@ export default function RecentLots({
               >
                 {b.status}
               </span>
+              <Link
+                href={`/inward/label/${b.batch_code}`}
+                target="_blank"
+                title="Print a QR label for this lot"
+                className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft-bg)] hover:text-[var(--accent-soft-fg)]"
+              >
+                <QrCode size={15} />
+              </Link>
               {canDelete && b.status === "accepted" && (
                 <button
                   type="button"

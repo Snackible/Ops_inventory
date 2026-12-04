@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Camera, X } from "@phosphor-icons/react";
 
 // Step 1 of packing: check bulk kg out of an accepted batch. Batches come from
 // the server (M3 accepted + open stock, oldest-arrival first). Soft FIFO: if you
@@ -9,6 +10,12 @@ import { useRouter } from "next/navigation";
 // Two-part products (dips) use a second batch; the dip is primary, so its code
 // forms the run code. Pack size, bags filled and the leftover are recorded later,
 // at return (PackReturns) — this step only takes the bulk out.
+//
+// Batches are labelled with a QR code at Inward (components/BatchLabel.tsx).
+// Scanning it here is just typing: a USB/Bluetooth barcode-scanner gun is a
+// keyboard, so the plain text input below is the primary path and needs no
+// library. The camera option (html5-qrcode) is for when there's no scanner
+// gun, only a phone/tablet.
 
 export interface OpenBatchOption {
   batchCode: string;
@@ -45,6 +52,11 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
 
+  const [scanInput, setScanInput] = useState("");
+  const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const scannerRef = useRef<import("html5-qrcode").Html5Qrcode | null>(null);
+
   // Oldest open batch per flavour (batches arrive oldest-first from the server).
   const oldestByFlavour = useMemo(() => {
     const m: Record<string, string> = {};
@@ -55,6 +67,63 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
   const primaryBatch = batches.find((b) => b.batchCode === primary);
   const skippingFifo =
     primaryBatch && oldestByFlavour[primaryBatch.flavourCode] !== primaryBatch.batchCode;
+
+  function resolveScan(raw: string) {
+    const code = raw.trim().toUpperCase();
+    setScanInput("");
+    if (!code) return;
+    const batch = batches.find((b) => b.batchCode.toUpperCase() === code);
+    if (!batch) {
+      setScanMsg({ ok: false, text: `${code} isn't an open batch with stock` });
+      return;
+    }
+    if (!primary) {
+      setPrimary(batch.batchCode);
+      setScanMsg({ ok: true, text: `Batch set: ${batch.batchCode} · ${batch.productName}` });
+    } else if (twoPart && !secondary && batch.batchCode !== primary) {
+      setSecondary(batch.batchCode);
+      setScanMsg({ ok: true, text: `Chips/sticks batch set: ${batch.batchCode} · ${batch.productName}` });
+    } else {
+      setScanMsg({ ok: true, text: `${batch.batchCode} is already selected above` });
+    }
+  }
+
+  // The scanner's decode callback is bound once per camera toggle, but which
+  // batch a scan should fill (primary vs secondary) depends on state that
+  // changes between scans — route through a ref so it always calls the
+  // latest resolveScan, not the one closed over when the camera started.
+  const resolveScanRef = useRef(resolveScan);
+  useEffect(() => {
+    resolveScanRef.current = resolveScan;
+  });
+
+  // Camera scanner (html5-qrcode): only mounted while toggled on, since it
+  // needs a camera permission grant and keeps the stream open while running.
+  useEffect(() => {
+    if (!cameraOn) return;
+    let cancelled = false;
+    import("html5-qrcode").then(({ Html5Qrcode }) => {
+      if (cancelled) return;
+      const scanner = new Html5Qrcode("pack-qr-reader");
+      scannerRef.current = scanner;
+      scanner
+        .start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: 220 },
+          (decoded) => resolveScanRef.current(decoded),
+          () => {}, // per-frame "nothing decoded yet" — not an error
+        )
+        .catch((err) => setScanMsg({ ok: false, text: `Camera error: ${err}` }));
+    });
+    return () => {
+      cancelled = true;
+      scannerRef.current
+        ?.stop()
+        .catch(() => {})
+        .then(() => scannerRef.current?.clear());
+      scannerRef.current = null;
+    };
+  }, [cameraOn]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -107,6 +176,46 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
           below once it&apos;s packed.
         </div>
       )}
+
+      <div className="rounded-lg border border-[var(--panel-border)] bg-[var(--app-bg-tint)] p-3">
+        <div className="flex items-end gap-2">
+          <label className="flex flex-1 flex-col gap-1">
+            <span className={label}>Scan batch label (or type the code)</span>
+            <input
+              className={field}
+              value={scanInput}
+              onChange={(e) => setScanInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  resolveScan(scanInput);
+                }
+              }}
+              placeholder="e.g. RF-01"
+              autoComplete="off"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setCameraOn((v) => !v)}
+            title={cameraOn ? "Stop camera scan" : "Scan with camera instead"}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ${
+              cameraOn
+                ? "bg-[var(--danger-soft-bg)] text-[var(--danger)]"
+                : "bg-[var(--panel-border)] text-[var(--text-secondary)]"
+            }`}
+          >
+            {cameraOn ? <X size={16} /> : <Camera size={16} />}
+            {cameraOn ? "Stop" : "Camera"}
+          </button>
+        </div>
+        {cameraOn && <div id="pack-qr-reader" className="mt-2 w-full overflow-hidden rounded-lg" />}
+        {scanMsg && (
+          <p className={`mt-2 text-xs ${scanMsg.ok ? "text-[var(--ok)]" : "text-[var(--danger)]"}`}>
+            {scanMsg.text}
+          </p>
+        )}
+      </div>
 
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={twoPart} onChange={(e) => setTwoPart(e.target.checked)} />
