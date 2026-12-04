@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Role } from "@/lib/session";
+import { APP_VERSION, APP_COMMIT } from "@/lib/version";
 import NotificationBell from "./NotificationBell";
 import LogoutButton from "./LogoutButton";
 import BottomNav from "./BottomNav";
@@ -44,6 +45,9 @@ export default function AppShell({
 
       <main id="main" className="mx-auto w-full max-w-[760px] flex-1 px-4 pt-6 pb-28">
         {children}
+        <p className="mt-10 text-center text-[11px] text-[var(--text-muted)]">
+          v{APP_VERSION} · {APP_COMMIT}
+        </p>
       </main>
 
       <BottomNav role={user.role} />
