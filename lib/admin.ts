@@ -53,6 +53,74 @@ export async function getStockOverview(): Promise<{
   return { raw, packed };
 }
 
+// ── 1b. Live inventory by item ──────────────────────────────────────────────
+// What getStockOverview's "raw" bucket misses: bulk that's been checked out
+// for packing but not yet returned is no longer in batch_stock (it was taken
+// out onto the floor), and isn't in packed_stock yet either — it's genuinely
+// in process. Without it, raw + packed understates what's actually on hand.
+
+export interface LiveInventoryItemRow {
+  flavourCode: string;
+  productName: string;
+  rawKg: number;
+  wipKg: number;
+}
+
+export async function getLiveInventory(): Promise<{
+  byItem: LiveInventoryItemRow[];
+  bySku: PackedStockRow[];
+}> {
+  const sql = getDb();
+
+  const [raw, wip, names, bySku] = await Promise.all([
+    sql`
+      select b.flavour_code, coalesce(sum(s.qty_kg), 0)::float8 as raw_kg
+      from batches b
+      join batch_stock s on s.batch_code = b.batch_code
+      where b.status = 'accepted'
+      group by b.flavour_code
+    `,
+    sql`
+      select b.flavour_code, coalesce(sum(prs.input_kg), 0)::float8 as wip_kg
+      from packing_run_sources prs
+      join packing_runs pr on pr.run_code = prs.run_code
+      join batches b on b.batch_code = prs.batch_code
+      where pr.status = 'checked_out'
+      group by b.flavour_code
+    `,
+    sql`select distinct flavour_code, product_name from batches`,
+    sql`
+      select sku, sum(qty)::int as remaining
+      from packed_stock
+      group by sku
+      having sum(qty) <> 0
+      order by sku
+    `,
+  ]) as [
+    { flavour_code: string; raw_kg: number }[],
+    { flavour_code: string; wip_kg: number }[],
+    { flavour_code: string; product_name: string }[],
+    PackedStockRow[],
+  ];
+
+  const nameMap = new Map(names.map((n) => [n.flavour_code, n.product_name]));
+  const rawMap = new Map(raw.map((r) => [r.flavour_code, r.raw_kg]));
+  const wipMap = new Map(wip.map((w) => [w.flavour_code, w.wip_kg]));
+  const codes = new Set<string>([...rawMap.keys(), ...wipMap.keys()]);
+
+  const byItem = [...codes]
+    .map((code) => ({
+      flavourCode: code,
+      productName: nameMap.get(code) ?? code,
+      rawKg: rawMap.get(code) ?? 0,
+      wipKg: wipMap.get(code) ?? 0,
+    }))
+    .filter((r) => r.rawKg > 0 || r.wipKg > 0)
+    .sort((a, b) => b.rawKg + b.wipKg - (a.rawKg + a.wipKg));
+
+  return { byItem, bySku };
+}
+
 // ── 2. Alerts & flags ───────────────────────────────────────────────────────
 
 const ALERT_TYPES = [

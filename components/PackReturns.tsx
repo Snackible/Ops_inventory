@@ -21,6 +21,8 @@ export interface CheckedOutRun {
   packed_by: string | null;
   created_at: string;
   sources: CheckedOutSource[];
+  /** Pack sizes (g) the QC tool's product sheet lists for this flavour — quick-select, not a restriction. */
+  presets?: number[];
 }
 
 async function patch(code: string, body: unknown) {
@@ -134,6 +136,24 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
                       onChange={(e) => setPackSize((cur) => ({ ...cur, [run.run_code]: e.target.value }))}
                       required
                     />
+                    {run.presets && run.presets.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {run.presets.map((g) => (
+                          <button
+                            key={g}
+                            type="button"
+                            onClick={() => setPackSize((cur) => ({ ...cur, [run.run_code]: String(g) }))}
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                              packSize[run.run_code] === String(g)
+                                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                                : "bg-[var(--panel-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {g} g
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </label>
                   <label className="flex flex-col gap-1">
                     <span className={label}>Bags filled</span>

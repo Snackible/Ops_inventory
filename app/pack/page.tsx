@@ -4,6 +4,8 @@ import PackReturns from "@/components/PackReturns";
 import { getCurrentUser } from "@/lib/session";
 import { getOpenBatches } from "@/lib/batches";
 import { listPackingRuns, listCheckedOutRuns, type PackingRun } from "@/lib/packing";
+import { listFlavourCodes } from "@/lib/flavourCodes";
+import { presetsFor } from "@/lib/packSizePresets";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +19,13 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
 export default async function PackPage() {
   const user = await getCurrentUser();
-  const [open, checkedOut, runs] = await Promise.all([
+  const [open, checkedOut, runs, flavours] = await Promise.all([
     safe(() => getOpenBatches(), []),
     safe(() => listCheckedOutRuns(), []),
     safe(() => listPackingRuns({ status: "completed", limit: 15 }), [] as PackingRun[]),
+    safe(() => listFlavourCodes(), []),
   ]);
+  const flavourName = new Map(flavours.map((f) => [f.code, f.name]));
 
   return (
     <AppShell user={user}>
@@ -46,6 +50,7 @@ export default async function PackPage() {
                 packed_by: r.packed_by,
                 created_at: r.created_at,
                 sources: r.sources.map((s) => ({ batch_code: s.batch_code, role: s.role, input_kg: s.input_kg })),
+                presets: presetsFor(flavourName.get(r.flavour_code) ?? ""),
               }))}
             />
           </div>

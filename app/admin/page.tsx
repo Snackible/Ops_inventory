@@ -1,7 +1,13 @@
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { getCurrentUser } from "@/lib/session";
-import { getAnalytics, getAnalyticsByItem, getAnalyticsByVendor, type AnalyticsSummary } from "@/lib/admin";
+import {
+  getAnalytics,
+  getAnalyticsByItem,
+  getAnalyticsByVendor,
+  getLiveInventory,
+  type AnalyticsSummary,
+} from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -41,12 +47,14 @@ export default async function AdminPage({
   let summary: AnalyticsSummary | null = null;
   let byItem: Awaited<ReturnType<typeof getAnalyticsByItem>> = [];
   let byVendor: Awaited<ReturnType<typeof getAnalyticsByVendor>> = [];
+  let live: Awaited<ReturnType<typeof getLiveInventory>> = { byItem: [], bySku: [] };
   let dbReady = true;
   try {
-    [summary, byItem, byVendor] = await Promise.all([
+    [summary, byItem, byVendor, live] = await Promise.all([
       getAnalytics(from, to),
       getAnalyticsByItem(from, to),
       getAnalyticsByVendor(from, to),
+      getLiveInventory(),
     ]);
   } catch {
     dbReady = false;
@@ -60,7 +68,7 @@ export default async function AdminPage({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Admin</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">Analytics by item and by vendor.</p>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">Live inventory, plus analytics by item and by vendor.</p>
         </div>
         <Link
           href="/admin/logs"
@@ -70,7 +78,84 @@ export default async function AdminPage({
         </Link>
       </div>
 
-      <form method="get" className="mt-4 flex flex-wrap items-end gap-2">
+      {dbReady && (live.byItem.length > 0 || live.bySku.length > 0) && (
+        <section className="mt-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            Live inventory — right now
+          </h2>
+          <div className="mt-2 grid gap-4 sm:grid-cols-2">
+            <div className="overflow-x-auto rounded-xl border border-[var(--panel-border)]">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-[var(--panel-bg)] text-left text-xs text-[var(--text-muted)]">
+                    <th className="px-3 py-2 font-medium">Item</th>
+                    <th className="px-3 py-2 text-right font-medium">Raw bulk</th>
+                    <th className="px-3 py-2 text-right font-medium">In process</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {live.byItem.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-3 py-2 text-xs text-[var(--text-muted)]">
+                        No raw or in-process stock.
+                      </td>
+                    </tr>
+                  ) : (
+                    live.byItem.map((r) => (
+                      <tr key={r.flavourCode} className="border-t border-[var(--panel-border)]">
+                        <td className="px-3 py-2">
+                          <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{r.flavourCode}</span>
+                          <span className="ml-2 text-[var(--text-secondary)]">{r.productName}</span>
+                        </td>
+                        <td className="px-3 py-2 text-right">{r.rawKg.toFixed(1)} kg</td>
+                        <td className="px-3 py-2 text-right">
+                          {r.wipKg > 0 ? (
+                            <span className="font-medium text-[var(--warn)]">{r.wipKg.toFixed(1)} kg</span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-[var(--panel-border)]">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-[var(--panel-bg)] text-left text-xs text-[var(--text-muted)]">
+                    <th className="px-3 py-2 font-medium">Packed SKU</th>
+                    <th className="px-3 py-2 text-right font-medium">Bags on hand</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {live.bySku.length === 0 ? (
+                    <tr>
+                      <td colSpan={2} className="px-3 py-2 text-xs text-[var(--text-muted)]">
+                        No packed stock.
+                      </td>
+                    </tr>
+                  ) : (
+                    live.bySku.map((p) => (
+                      <tr key={p.sku} className="border-t border-[var(--panel-border)]">
+                        <td className="px-3 py-2 font-mono text-xs text-[var(--accent-soft-fg)]">{p.sku}</td>
+                        <td className="px-3 py-2 text-right font-medium">{p.remaining}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+            &quot;In process&quot; is bulk checked out for packing that hasn&apos;t been returned yet — not idle,
+            not lost, just on the floor.
+          </p>
+        </section>
+      )}
+
+      <form method="get" className="mt-6 flex flex-wrap items-end gap-2">
         {[
           { label: "7 days", from: daysAgoStr(7), to: todayStr() },
           { label: "30 days", from: daysAgoStr(30), to: todayStr() },
