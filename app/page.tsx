@@ -201,6 +201,21 @@ export default async function Home({
 
   const mine = actions.filter((a) => a.roles.includes(user.role));
 
+  if (user.role !== "admin") {
+    return (
+      <AppShell user={user}>
+        <header>
+          <h1 className="text-[1.75rem] font-semibold leading-tight tracking-tight">
+            Welcome back, {first}
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            Use the bar below to get to your work.
+          </p>
+        </header>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell user={user}>
       <header>
