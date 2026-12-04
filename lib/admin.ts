@@ -227,6 +227,92 @@ export async function getAnalytics(from: string, to: string): Promise<AnalyticsS
   };
 }
 
+// ── 3c. Analytics by item / by vendor ───────────────────────────────────────
+// The admin home's main view: the same date range, broken down instead of
+// summed — which flavours and which vendors made up the totals.
+
+export interface ItemBreakdownRow {
+  flavourCode: string;
+  productName: string;
+  lotsRegistered: number;
+  kgReceived: number;
+  lotsAccepted: number;
+  packingRuns: number;
+  bagsFilled: number;
+}
+
+export interface VendorBreakdownRow {
+  vendorCode: string;
+  lotsRegistered: number;
+  kgReceived: number;
+  lotsAccepted: number;
+  lotsHeld: number;
+  lotsRejected: number;
+}
+
+export async function getAnalyticsByItem(from: string, to: string): Promise<ItemBreakdownRow[]> {
+  const sql = getDb();
+  const toTs = `${to}T23:59:59.999`;
+
+  const [inward, packing] = await Promise.all([
+    sql`
+      select flavour_code, max(product_name) as product_name,
+             count(*)::int as lots, coalesce(sum(quantity_kg), 0)::float8 as kg,
+             coalesce(sum(case when status = 'accepted' then 1 else 0 end), 0)::int as accepted
+      from batches
+      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+      group by flavour_code
+    `,
+    sql`
+      select flavour_code, count(*)::int as runs, coalesce(sum(bags_filled), 0)::int as bags
+      from packing_runs
+      where status = 'completed'
+        and returned_at >= ${from}::timestamptz and returned_at <= ${toTs}::timestamptz
+      group by flavour_code
+    `,
+  ]) as [
+    { flavour_code: string; product_name: string; lots: number; kg: number; accepted: number }[],
+    { flavour_code: string; runs: number; bags: number }[],
+  ];
+
+  const packingMap = new Map(packing.map((p) => [p.flavour_code, p]));
+  return inward
+    .map((r) => ({
+      flavourCode: r.flavour_code,
+      productName: r.product_name,
+      lotsRegistered: r.lots,
+      kgReceived: r.kg,
+      lotsAccepted: r.accepted,
+      packingRuns: packingMap.get(r.flavour_code)?.runs ?? 0,
+      bagsFilled: packingMap.get(r.flavour_code)?.bags ?? 0,
+    }))
+    .sort((a, b) => b.kgReceived - a.kgReceived);
+}
+
+export async function getAnalyticsByVendor(from: string, to: string): Promise<VendorBreakdownRow[]> {
+  const sql = getDb();
+  const toTs = `${to}T23:59:59.999`;
+  const rows = (await sql`
+    select vendor_code,
+           count(*)::int as lots, coalesce(sum(quantity_kg), 0)::float8 as kg,
+           coalesce(sum(case when status = 'accepted' then 1 else 0 end), 0)::int as accepted,
+           coalesce(sum(case when status = 'held' then 1 else 0 end), 0)::int as held,
+           coalesce(sum(case when status = 'rejected' then 1 else 0 end), 0)::int as rejected
+    from batches
+    where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+    group by vendor_code
+    order by kg desc
+  `) as { vendor_code: string; lots: number; kg: number; accepted: number; held: number; rejected: number }[];
+  return rows.map((r) => ({
+    vendorCode: r.vendor_code,
+    lotsRegistered: r.lots,
+    kgReceived: r.kg,
+    lotsAccepted: r.accepted,
+    lotsHeld: r.held,
+    lotsRejected: r.rejected,
+  }));
+}
+
 // ── 4. Trace search ─────────────────────────────────────────────────────────
 // Complaint -> packed SKU / run / batch -> vendor -> who packed. The hamper, QC
 // and dispatch legs arrive with M5/M6; until then this traces the stock-flow legs
