@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import AppShell from "@/components/AppShell";
 import AdminDashboard from "@/components/AdminDashboard";
 import { getCurrentUser } from "@/lib/session";
@@ -16,6 +17,7 @@ export const dynamic = "force-dynamic";
 // The admin home: a live dashboard — KPIs, wastage analysis, stock on hand, and
 // breakdowns by item and vendor, all for a date range. The heavier per-page
 // reports (stock age, trace, alerts, daily output, edit) hang off "Deeper views".
+// The shell renders instantly; the dashboard body streams behind a skeleton.
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -45,6 +47,16 @@ export default async function AdminPage({
   const from = sp.from || daysAgoStr(30);
   const to = sp.to || todayStr();
 
+  return (
+    <AppShell user={user}>
+      <Suspense key={`${from}:${to}`} fallback={<DashboardSkeleton />}>
+        <DashboardData from={from} to={to} />
+      </Suspense>
+    </AppShell>
+  );
+}
+
+async function DashboardData({ from, to }: { from: string; to: string }) {
   let summary: AnalyticsSummary | null = null;
   let byItem: Awaited<ReturnType<typeof getAnalyticsByItem>> = [];
   let byVendor: Awaited<ReturnType<typeof getAnalyticsByVendor>> = [];
@@ -64,17 +76,45 @@ export default async function AdminPage({
   }
 
   return (
-    <AppShell user={user}>
-      <AdminDashboard
-        from={from}
-        to={to}
-        dbReady={dbReady}
-        summary={summary}
-        byItem={byItem}
-        byVendor={byVendor}
-        wastage={wastage}
-        live={live}
-      />
-    </AppShell>
+    <AdminDashboard
+      from={from}
+      to={to}
+      dbReady={dbReady}
+      summary={summary}
+      byItem={byItem}
+      byVendor={byVendor}
+      wastage={wastage}
+      live={live}
+    />
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <>
+      <div className="skeleton h-7 w-40" />
+      <div className="skeleton mt-2 h-3 w-64 max-w-full" />
+      <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="card p-3.5">
+            <div className="flex items-center justify-between">
+              <div className="skeleton h-2.5 w-16" />
+              <div className="skeleton h-7 w-7 rounded-[9px]" />
+            </div>
+            <div className="skeleton mt-3 h-6 w-20" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-7 grid gap-2.5 sm:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div key={i} className="card space-y-2 p-4">
+            <div className="skeleton h-3 w-24" />
+            <div className="skeleton h-3 w-full" />
+            <div className="skeleton h-3 w-full" />
+            <div className="skeleton h-3 w-2/3" />
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

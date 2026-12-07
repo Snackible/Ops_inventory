@@ -4,6 +4,20 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.4.2 — 2026-12-07
+
+- Tab switches no longer block on the data: every page now renders its shell
+  (header, nav, title) instantly and streams each data region in behind a shaped
+  skeleton, instead of waiting for the slowest query before showing anything.
+- The B2B Ratecard (catalog + box/add-on presets) and PO Card Generator (saved
+  purchase orders) are now mirrored into our own database — the same local-first
+  pattern vendors already use — so Inward/Hampers/Master never block on another
+  Vercel deployment on the hot path. Refreshed in the background when stale and on
+  an admin's **Resync** (Master data); the upstreams stay the source of truth
+  (migration `0009`, `source_cache` table). Both caches self-seed on first load.
+- Master data: one **Resync** control per mirrored source (vendors, Ratecard,
+  purchase orders), replacing the vendors-only button.
+
 ## 1.4.1 — 2026-12-07
 
 - Pack scan: scanning a batch now autofills "Bulk taken" with that batch's full

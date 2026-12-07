@@ -11,7 +11,7 @@ import { logEvent } from "./events";
 // and, on a slow network to Google, stalls the whole render. Instead we mirror the
 // sheet into our own `vendors` table (migration 0007) and read from there in one fast
 // query. The mirror is refreshed in the background when it goes stale and on an admin's
-// manual resync (POST /api/vendors/sync), so a slow or down sheet never slows the app.
+// manual resync (POST /api/sync { source: "vendors" }), so a slow or down sheet never slows the app.
 
 const TAB_TITLE = optionalEnv("VENDOR_SHEET_TAB") ?? "Snackible Master Vendor 2025";
 const SYNC_SOURCE = "vendors";

@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import AppShell from "@/components/AppShell";
 import DispatchForm from "@/components/DispatchForm";
+import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser } from "@/lib/session";
 import { getDispatchableHampers, listDispatches, type Dispatch } from "@/lib/dispatch";
 import { getPackedStockBySku } from "@/lib/packedStock";
@@ -25,12 +27,6 @@ export default async function DispatchPage() {
     );
   }
 
-  const [hampers, stock, dispatches] = await Promise.all([
-    safe(() => getDispatchableHampers(), []),
-    safe(() => getPackedStockBySku(), []),
-    safe(() => listDispatches(15), [] as Dispatch[]),
-  ]);
-
   return (
     <AppShell user={user}>
       <h1 className="text-2xl font-semibold tracking-tight">Dispatch</h1>
@@ -40,32 +36,52 @@ export default async function DispatchPage() {
       </p>
 
       <div className="mt-5">
-        <DispatchForm hampers={hampers} skus={stock.filter((s) => s.remaining > 0)} />
+        <Suspense fallback={<FormSkeleton />}>
+          <DispatchFormData />
+        </Suspense>
       </div>
 
       <section className="mt-6">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           Recent dispatches
         </h2>
-        {dispatches.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--text-muted)]">None yet.</p>
-        ) : (
-          <ul className="mt-2 space-y-1.5">
-            {dispatches.map((d) => (
-              <li key={d.dispatch_code} className="card flex items-center justify-between px-3 py-2 text-sm">
-                <span className="min-w-0">
-                  <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{d.dispatch_code}</span>
-                  {d.customer_ref && <span className="ml-2 text-[var(--text-secondary)]">{d.customer_ref}</span>}
-                </span>
-                <span className="ml-2 shrink-0 text-xs text-[var(--text-muted)]">
-                  {d.courier || "—"}
-                  {d.tracking_no ? ` · ${d.tracking_no}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="mt-2">
+          <Suspense fallback={<ListSkeleton rows={4} />}>
+            <RecentDispatches />
+          </Suspense>
+        </div>
       </section>
     </AppShell>
+  );
+}
+
+async function DispatchFormData() {
+  const [hampers, stock] = await Promise.all([
+    safe(() => getDispatchableHampers(), []),
+    safe(() => getPackedStockBySku(), []),
+  ]);
+  return <DispatchForm hampers={hampers} skus={stock.filter((s) => s.remaining > 0)} />;
+}
+
+async function RecentDispatches() {
+  const dispatches = await safe(() => listDispatches(15), [] as Dispatch[]);
+  if (dispatches.length === 0) {
+    return <p className="text-sm text-[var(--text-muted)]">None yet.</p>;
+  }
+  return (
+    <ul className="space-y-1.5">
+      {dispatches.map((d) => (
+        <li key={d.dispatch_code} className="card flex items-center justify-between px-3 py-2 text-sm">
+          <span className="min-w-0">
+            <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{d.dispatch_code}</span>
+            {d.customer_ref && <span className="ml-2 text-[var(--text-secondary)]">{d.customer_ref}</span>}
+          </span>
+          <span className="ml-2 shrink-0 text-xs text-[var(--text-muted)]">
+            {d.courier || "—"}
+            {d.tracking_no ? ` · ${d.tracking_no}` : ""}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

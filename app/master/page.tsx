@@ -1,10 +1,13 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
-import VendorSync from "@/components/VendorSync";
-import { getCurrentUser, can } from "@/lib/session";
+import SourceSync from "@/components/SourceSync";
+import { ListSkeleton } from "@/components/Skeletons";
+import { getCurrentUser, can, type CurrentUser } from "@/lib/session";
 import { listFlavourCodes } from "@/lib/flavourCodes";
 import { getVendors, getVendorSyncState, isVendorsConfigured } from "@/lib/vendors";
-import { getCatalog, getHamperConfig, isRatecardConfigured } from "@/lib/ratecard";
+import { getCatalog, getHamperConfig, getRatecardSyncState, isRatecardConfigured } from "@/lib/ratecard";
+import { getPOCards, getPOCardSyncState, isPOCardConfigured } from "@/lib/poCards";
 
 export const dynamic = "force-dynamic";
 
@@ -18,13 +21,34 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
 export default async function MasterPage() {
   const user = await getCurrentUser();
-  const [codes, vendors, catalog, hamper, vendorSync] = await Promise.all([
-    safe(() => listFlavourCodes(), []),
-    safe(() => getVendors(), []),
-    safe(() => getCatalog(), []),
-    safe(() => getHamperConfig(), { boxes: [], addOns: [] }),
-    safe(() => getVendorSyncState("vendors"), null),
-  ]);
+  return (
+    <AppShell user={user}>
+      <h1 className="text-2xl font-semibold tracking-tight">Master data</h1>
+      <p className="mt-1 text-sm text-[var(--text-muted)]">
+        One source of truth upstream; a fast local mirror here. Flavour codes originate
+        in this app; vendors, the Ratecard and purchase orders are mirrored into the
+        database and refreshed in the background.
+      </p>
+
+      <Suspense fallback={<div className="mt-5"><ListSkeleton rows={5} /></div>}>
+        <MasterBody user={user} />
+      </Suspense>
+    </AppShell>
+  );
+}
+
+async function MasterBody({ user }: { user: CurrentUser }) {
+  const [codes, vendors, catalog, hamper, vendorSync, ratecardSync, poCards, poSync] =
+    await Promise.all([
+      safe(() => listFlavourCodes(), []),
+      safe(() => getVendors(), []),
+      safe(() => getCatalog(), []),
+      safe(() => getHamperConfig(), { boxes: [], addOns: [] }),
+      safe(() => getVendorSyncState("vendors"), null),
+      safe(() => getRatecardSyncState("ratecard"), null),
+      safe(() => getPOCards(), []),
+      safe(() => getPOCardSyncState("pocards"), null),
+    ]);
   const confirmed = codes.filter((c) => c.status === "confirmed").length;
   const suggested = codes.filter((c) => c.status === "suggested").length;
 
@@ -39,7 +63,7 @@ export default async function MasterPage() {
     {
       title: "Catalog",
       value: isRatecardConfigured ? `${catalog.length} items` : "not connected",
-      note: "Live from the B2B Ratecard app.",
+      note: "Mirrored from the B2B Ratecard app into the DB.",
       live: isRatecardConfigured,
     },
     {
@@ -47,8 +71,14 @@ export default async function MasterPage() {
       value: isRatecardConfigured
         ? `${hamper.boxes.length} boxes · ${hamper.addOns.length} add-ons`
         : "not connected",
-      note: "Live from the B2B Ratecard app.",
+      note: "Mirrored from the B2B Ratecard app into the DB.",
       live: isRatecardConfigured,
+    },
+    {
+      title: "Purchase orders",
+      value: isPOCardConfigured ? `${poCards.length} POs` : "not connected",
+      note: "Mirrored from the PO Card Generator into the DB.",
+      live: isPOCardConfigured,
     },
     {
       title: "Vendors",
@@ -59,13 +89,7 @@ export default async function MasterPage() {
   ];
 
   return (
-    <AppShell user={user}>
-      <h1 className="text-2xl font-semibold tracking-tight">Master data</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
-        One source of truth: the Ratecard is read live; the vendor sheet is mirrored
-        into the database for speed; only flavour codes originate here.
-      </p>
-
+    <>
       <div className="mt-5 space-y-2">
         {sources.map((s) => {
           const inner = (
@@ -94,7 +118,19 @@ export default async function MasterPage() {
         })}
       </div>
 
-      {can(user, "admin") && isVendorsConfigured && <VendorSync initial={vendorSync} />}
+      {can(user, "admin") && (isVendorsConfigured || isRatecardConfigured || isPOCardConfigured) && (
+        <div className="mt-3 space-y-2">
+          {isVendorsConfigured && (
+            <SourceSync source="vendors" label="Vendors" unit="vendors" initial={vendorSync} />
+          )}
+          {isRatecardConfigured && (
+            <SourceSync source="ratecard" label="Ratecard" unit="catalog items" initial={ratecardSync} />
+          )}
+          {isPOCardConfigured && (
+            <SourceSync source="pocards" label="Purchase orders" unit="purchase orders" initial={poSync} />
+          )}
+        </div>
+      )}
 
       {(!isRatecardConfigured || !isVendorsConfigured) && (
         <p className="mt-4 text-xs text-[var(--text-muted)]">
@@ -103,6 +139,6 @@ export default async function MasterPage() {
           <code>VENDOR_SHEET_ID</code> + the Google service account for vendors.
         </p>
       )}
-    </AppShell>
+    </>
   );
 }

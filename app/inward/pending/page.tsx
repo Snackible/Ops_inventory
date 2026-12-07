@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import PendingBatches from "@/components/PendingBatches";
+import { ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser, can } from "@/lib/session";
 import { listBatches, type Batch } from "@/lib/batches";
 
@@ -20,15 +22,6 @@ export default async function PendingPage() {
     );
   }
 
-  let batches: Batch[] = [];
-  let dbReady = true;
-  try {
-    const [pending, held] = await Promise.all([listBatches("pending"), listBatches("held")]);
-    batches = [...pending, ...held];
-  } catch {
-    dbReady = false;
-  }
-
   return (
     <AppShell user={user}>
       <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
@@ -44,14 +37,25 @@ export default async function PendingPage() {
       </p>
 
       <div className="mt-5">
-        {!dbReady ? (
-          <div className="rounded-xl border border-[var(--warn)] bg-[var(--warn-soft-bg)] p-4 text-sm text-[var(--text-secondary)]">
-            Database not connected.
-          </div>
-        ) : (
-          <PendingBatches batches={batches} />
-        )}
+        <Suspense fallback={<ListSkeleton rows={4} />}>
+          <PendingData />
+        </Suspense>
       </div>
     </AppShell>
   );
+}
+
+async function PendingData() {
+  let batches: Batch[] = [];
+  try {
+    const [pending, held] = await Promise.all([listBatches("pending"), listBatches("held")]);
+    batches = [...pending, ...held];
+  } catch {
+    return (
+      <div className="rounded-xl border border-[var(--warn)] bg-[var(--warn-soft-bg)] p-4 text-sm text-[var(--text-secondary)]">
+        Database not connected.
+      </div>
+    );
+  }
+  return <PendingBatches batches={batches} />;
 }

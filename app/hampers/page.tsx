@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import AppShell from "@/components/AppShell";
 import HamperForm from "@/components/HamperForm";
+import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser } from "@/lib/session";
 import { getHamperConfig } from "@/lib/ratecard";
 import { getPackedStockBySku } from "@/lib/packedStock";
@@ -23,11 +25,6 @@ const STATUS_STYLE: Record<string, string> = {
 
 export default async function HampersPage() {
   const user = await getCurrentUser();
-  const [config, stock, hampers] = await Promise.all([
-    safe(() => getHamperConfig(), { boxes: [], addOns: [] }),
-    safe(() => getPackedStockBySku(), []),
-    safe(() => listHampers(undefined, 15), [] as Hamper[]),
-  ]);
 
   return (
     <AppShell user={user}>
@@ -38,41 +35,63 @@ export default async function HampersPage() {
       </p>
 
       <div className="mt-5">
-        <HamperForm
-          boxes={config.boxes.map((b) => ({ id: b.id, name: b.name, maxItems: b.maxItems }))}
-          skus={stock.filter((s) => s.remaining > 0)}
-          addOns={config.addOns.map((a) => ({ id: a.id, name: a.name }))}
-        />
+        <Suspense fallback={<FormSkeleton />}>
+          <HamperFormData />
+        </Suspense>
       </div>
 
       <section className="mt-6">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           Recent batches
         </h2>
-        {hampers.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--text-muted)]">None yet.</p>
-        ) : (
-          <ul className="mt-2 space-y-1.5">
-            {hampers.map((h) => (
-              <li key={h.hamper_code} className="card flex items-center justify-between px-3 py-2 text-sm">
-                <span className="min-w-0">
-                  <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{h.hamper_code}</span>
-                  <span className="ml-2 text-[var(--text-secondary)]">
-                    {h.quantity} × {h.box_name}
-                  </span>
-                </span>
-                <span
-                  className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    STATUS_STYLE[h.status] ?? ""
-                  }`}
-                >
-                  {h.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="mt-2">
+          <Suspense fallback={<ListSkeleton rows={4} />}>
+            <RecentHampers />
+          </Suspense>
+        </div>
       </section>
     </AppShell>
+  );
+}
+
+async function HamperFormData() {
+  const [config, stock] = await Promise.all([
+    safe(() => getHamperConfig(), { boxes: [], addOns: [] }),
+    safe(() => getPackedStockBySku(), []),
+  ]);
+  return (
+    <HamperForm
+      boxes={config.boxes.map((b) => ({ id: b.id, name: b.name, maxItems: b.maxItems }))}
+      skus={stock.filter((s) => s.remaining > 0)}
+      addOns={config.addOns.map((a) => ({ id: a.id, name: a.name }))}
+    />
+  );
+}
+
+async function RecentHampers() {
+  const hampers = await safe(() => listHampers(undefined, 15), [] as Hamper[]);
+  if (hampers.length === 0) {
+    return <p className="text-sm text-[var(--text-muted)]">None yet.</p>;
+  }
+  return (
+    <ul className="space-y-1.5">
+      {hampers.map((h) => (
+        <li key={h.hamper_code} className="card flex items-center justify-between px-3 py-2 text-sm">
+          <span className="min-w-0">
+            <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{h.hamper_code}</span>
+            <span className="ml-2 text-[var(--text-secondary)]">
+              {h.quantity} × {h.box_name}
+            </span>
+          </span>
+          <span
+            className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+              STATUS_STYLE[h.status] ?? ""
+            }`}
+          >
+            {h.status}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
