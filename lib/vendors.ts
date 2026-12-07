@@ -125,6 +125,17 @@ async function readVendorsFromDb(): Promise<Vendor[]> {
   return rows.map(toVendor);
 }
 
+// Fallback: a direct (in-memory cached) sheet read for when the mirror table isn't
+// there yet — i.e. before migration 0007 has been applied. Keeps the app working
+// (just not fast) during that gap instead of showing an empty vendor list.
+let memFallback: { data: Vendor[]; at: number } | null = null;
+async function liveSheetVendors(): Promise<Vendor[]> {
+  if (memFallback && Date.now() - memFallback.at < TTL_MS) return memFallback.data;
+  const data = parseVendors(await readTab(TAB_TITLE));
+  memFallback = { data, at: Date.now() };
+  return data;
+}
+
 // Guards against a dogpile: within one server instance, only one sync runs at a time.
 let inFlight: Promise<Vendor[]> | null = null;
 
@@ -197,14 +208,21 @@ export async function syncVendors(reason = "manual"): Promise<Vendor[]> {
 export async function getVendors(): Promise<Vendor[]> {
   if (!isVendorsConfigured) return readVendorsFromDb().catch(() => []);
 
-  const rows = await readVendorsFromDb();
+  let rows: Vendor[];
+  try {
+    rows = await readVendorsFromDb();
+  } catch {
+    // Mirror table missing (migration 0007 not applied yet) — fall back to the sheet
+    // so vendors still load, until the migration runs and the fast path takes over.
+    return liveSheetVendors().catch(() => []);
+  }
 
   // Cold mirror: nothing to show yet, so this one render waits for the first sync.
   if (rows.length === 0) {
     try {
       return await syncVendors("cold-start");
     } catch {
-      return [];
+      return liveSheetVendors().catch(() => []);
     }
   }
 

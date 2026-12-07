@@ -132,7 +132,6 @@ export default function ActivityLog({ allTypes }: { allTypes: string[] }) {
                 <tr className="bg-[var(--panel-bg)] text-left text-xs text-[var(--text-muted)]">
                   <th className="px-3 py-2 font-medium">When</th>
                   <th className="px-3 py-2 font-medium">Type</th>
-                  <th className="px-3 py-2 font-medium">Module</th>
                   <th className="px-3 py-2 font-medium">Actor</th>
                   <th className="px-3 py-2 font-medium">Entity</th>
                 </tr>
@@ -154,7 +153,6 @@ export default function ActivityLog({ allTypes }: { allTypes: string[] }) {
                         })}
                       </td>
                       <td className="px-3 py-2 font-mono text-xs">{e.type}</td>
-                      <td className="px-3 py-2 text-xs text-[var(--text-muted)]">{e.module}</td>
                       <td className="px-3 py-2 text-xs">{e.actor ?? "—"}</td>
                       <td className="px-3 py-2 text-xs text-[var(--text-muted)]">
                         {e.entity_type ? `${e.entity_type} · ${e.entity_id ?? ""}` : "—"}
@@ -162,7 +160,7 @@ export default function ActivityLog({ allTypes }: { allTypes: string[] }) {
                     </tr>
                     {expanded === e.id && (
                       <tr className="border-t border-[var(--panel-border)] bg-[var(--app-bg-tint)]">
-                        <td colSpan={5} className="px-3 py-2">
+                        <td colSpan={4} className="px-3 py-2">
                           <pre className="overflow-x-auto whitespace-pre-wrap break-all text-[11px] text-[var(--text-secondary)]">
                             {JSON.stringify(e, null, 2)}
                           </pre>

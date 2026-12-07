@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { optionalEnv } from "./env";
 
 // Catalog, box presets and add-ons read live from the B2B Ratecard app's read
@@ -59,16 +60,34 @@ async function fetchCached<T>(path: string): Promise<T> {
   return data;
 }
 
+// Wrapped in Next's Data Cache (shared across all server invocations, unlike the
+// per-instance `caches` map above) so the Ratecard app is hit at most once every
+// few minutes for everyone — not once per page load per serverless instance. A
+// slow Ratecard then only affects the occasional background refresh, and stale
+// data keeps serving meanwhile.
+const cachedCatalog = unstable_cache(
+  async () => fetchCached<CatalogItem[]>("/api/items"),
+  ["ratecard-catalog"],
+  { revalidate: 300, tags: ["ratecard"] },
+);
+const cachedHamperConfig = unstable_cache(
+  async (): Promise<HamperConfig> => {
+    const [boxes, addOns] = await Promise.all([
+      fetchCached<Box[]>("/api/hamper/boxes"),
+      fetchCached<AddOn[]>("/api/hamper/addons"),
+    ]);
+    return { boxes, addOns };
+  },
+  ["ratecard-hamper-config"],
+  { revalidate: 300, tags: ["ratecard"] },
+);
+
 export async function getCatalog(): Promise<CatalogItem[]> {
   if (!isRatecardConfigured) return [];
-  return fetchCached<CatalogItem[]>("/api/items");
+  return cachedCatalog();
 }
 
 export async function getHamperConfig(): Promise<HamperConfig> {
   if (!isRatecardConfigured) return { boxes: [], addOns: [] };
-  const [boxes, addOns] = await Promise.all([
-    fetchCached<Box[]>("/api/hamper/boxes"),
-    fetchCached<AddOn[]>("/api/hamper/addons"),
-  ]);
-  return { boxes, addOns };
+  return cachedHamperConfig();
 }

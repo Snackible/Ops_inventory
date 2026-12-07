@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { optionalEnv } from "./env";
 import type { POCard } from "./poCardMatch";
 
@@ -17,21 +18,27 @@ export { poCardOptions } from "./poCardMatch";
 // client bundle.
 
 const BASE = optionalEnv("POCARD_BASE_URL")?.replace(/\/+$/, "");
-const TTL_MS = 5 * 60 * 1000;
 
 export const isPOCardConfigured = Boolean(BASE);
 
-let cache: { data: POCard[]; at: number } | null = null;
-
-export async function getPOCards(force = false): Promise<POCard[]> {
-  if (!isPOCardConfigured) return [];
-  if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.data;
+async function fetchPOCards(): Promise<POCard[]> {
   const res = await fetch(`${BASE}/api/pos/for-inward`, {
     cache: "no-store",
     signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw new Error(`PO Card Generator /api/pos/for-inward failed (${res.status})`);
-  const data = (await res.json()) as POCard[];
-  cache = { data, at: Date.now() };
-  return data;
+  return (await res.json()) as POCard[];
+}
+
+// Next Data Cache: shared across invocations, so the PO Card Generator is hit at
+// most once every few minutes rather than on every Inward page load, and a slow
+// upstream only delays a background refresh.
+const cachedPOCards = unstable_cache(fetchPOCards, ["pocards-for-inward"], {
+  revalidate: 300,
+  tags: ["pocards"],
+});
+
+export async function getPOCards(force = false): Promise<POCard[]> {
+  if (!isPOCardConfigured) return [];
+  return force ? fetchPOCards() : cachedPOCards();
 }

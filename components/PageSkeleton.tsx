@@ -20,7 +20,7 @@ function CardBlock({ lines = 2 }: { lines?: number }) {
   );
 }
 
-export type SkeletonVariant = "default" | "form" | "list" | "dashboard";
+export type SkeletonVariant = "default" | "form" | "list" | "dashboard" | "table";
 
 function Body({ variant }: { variant: SkeletonVariant }) {
   if (variant === "dashboard") {
@@ -59,6 +59,35 @@ function Body({ variant }: { variant: SkeletonVariant }) {
             </div>
           ))}
           <Bar className="h-10 w-32 rounded-[10px]" />
+        </div>
+      </>
+    );
+  }
+  if (variant === "table") {
+    return (
+      <>
+        <Bar className="h-3 w-28" />
+        <Bar className="mt-2 h-7 w-44" />
+        <Bar className="mt-2 h-3 w-64 max-w-full" />
+        {/* filter row */}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Bar className="h-9 w-28 rounded-[10px]" />
+          <Bar className="h-9 w-28 rounded-[10px]" />
+          <Bar className="h-9 w-20 rounded-[10px]" />
+        </div>
+        <div className="mt-4 overflow-hidden rounded-[14px] border border-[var(--panel-border)] bg-[var(--panel-bg)]">
+          <div className="flex gap-3 border-b border-[var(--panel-border)] px-3 py-2.5">
+            {["w-20", "w-28", "w-16", "w-24", "w-16"].map((w, i) => (
+              <Bar key={i} className={`h-2.5 ${w}`} />
+            ))}
+          </div>
+          {Array.from({ length: 8 }).map((_, r) => (
+            <div key={r} className="flex items-center gap-3 border-t border-[var(--panel-border)] px-3 py-3">
+              {["w-20", "flex-1", "w-16", "w-24", "w-10"].map((w, i) => (
+                <Bar key={i} className={`h-3 ${w}`} />
+              ))}
+            </div>
+          ))}
         </div>
       </>
     );

@@ -53,7 +53,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
   const [result, setResult] = useState<string | null>(null);
 
   const [scanInput, setScanInput] = useState("");
-  const [scanMsg, setScanMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [scanMsg, setScanMsg] = useState<{ tone: "ok" | "warn" | "err"; text: string } | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
   const scannerRef = useRef<import("html5-qrcode").Html5Qrcode | null>(null);
 
@@ -68,39 +68,72 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
   const skippingFifo =
     primaryBatch && oldestByFlavour[primaryBatch.flavourCode] !== primaryBatch.batchCode;
 
+  // Is this batch not the oldest open one for its flavour? Scanning it is allowed
+  // (soft FIFO), but the reason block below becomes required — same rule the server
+  // enforces at checkout, so a scan can never quietly skip ahead of older stock.
+  function fifoNote(b: OpenBatchOption): string {
+    const oldest = oldestByFlavour[b.flavourCode];
+    return oldest && oldest !== b.batchCode
+      ? ` — not the oldest ${b.flavourCode} batch (oldest ${oldest}); give a reason below to skip FIFO`
+      : "";
+  }
+
   function resolveScan(raw: string) {
     const code = raw.trim().toUpperCase();
     setScanInput("");
     if (!code) return;
     const batch = batches.find((b) => b.batchCode.toUpperCase() === code);
     if (!batch) {
-      setScanMsg({ ok: false, text: `${code} isn't an open batch with stock` });
+      setScanMsg({ tone: "err", text: `${code} isn't an open batch with stock` });
       return;
     }
+    const full = String(batch.remainingKg);
+    // A scan always sets the amount to the batch's full remaining shipment — the
+    // common case is packing the whole thing; correct it down by hand if not.
     // Only true when the scan actually matches what's already picked — a scan
     // reaching neither open slot used to fall through to this same message
     // even for a different batch, which just lied to whoever was scanning.
     if (batch.batchCode === primary) {
-      setScanMsg({ ok: true, text: `${batch.batchCode} is already selected above` });
+      setInput1(full);
+      setScanMsg({
+        tone: fifoNote(batch) ? "warn" : "ok",
+        text: `${batch.batchCode} already selected — amount reset to ${batch.remainingKg} kg${fifoNote(batch)}`,
+      });
       return;
     }
     if (batch.batchCode === secondary) {
-      setScanMsg({ ok: true, text: `${batch.batchCode} is already selected as the chips/sticks batch` });
+      setInput2(full);
+      setScanMsg({
+        tone: "ok",
+        text: `${batch.batchCode} already selected as the chips/sticks batch — amount reset to ${batch.remainingKg} kg`,
+      });
       return;
     }
     if (!primary) {
       setPrimary(batch.batchCode);
-      setScanMsg({ ok: true, text: `Batch set: ${batch.batchCode} · ${batch.productName}` });
+      setInput1(full);
+      setScanMsg({
+        tone: fifoNote(batch) ? "warn" : "ok",
+        text: `Batch set: ${batch.batchCode} · ${batch.productName} · ${batch.remainingKg} kg${fifoNote(batch)}`,
+      });
     } else if (twoPart && !secondary) {
       setSecondary(batch.batchCode);
-      setScanMsg({ ok: true, text: `Chips/sticks batch set: ${batch.batchCode} · ${batch.productName}` });
+      setInput2(full);
+      setScanMsg({
+        tone: "ok",
+        text: `Chips/sticks batch set: ${batch.batchCode} · ${batch.productName} · ${batch.remainingKg} kg`,
+      });
     } else if (!twoPart) {
       // Single-batch mode with a different batch already picked — rescanning
       // corrects the selection rather than being silently ignored.
       setPrimary(batch.batchCode);
-      setScanMsg({ ok: true, text: `Batch set: ${batch.batchCode} · ${batch.productName}` });
+      setInput1(full);
+      setScanMsg({
+        tone: fifoNote(batch) ? "warn" : "ok",
+        text: `Batch set: ${batch.batchCode} · ${batch.productName} · ${batch.remainingKg} kg${fifoNote(batch)}`,
+      });
     } else {
-      setScanMsg({ ok: false, text: "Both batch slots are already filled — clear one first" });
+      setScanMsg({ tone: "err", text: "Both batch slots are already filled — clear one first" });
     }
   }
 
@@ -129,7 +162,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
           (decoded) => resolveScanRef.current(decoded),
           () => {}, // per-frame "nothing decoded yet" — not an error
         )
-        .catch((err) => setScanMsg({ ok: false, text: `Camera error: ${err}` }));
+        .catch((err) => setScanMsg({ tone: "err", text: `Camera error: ${err}` }));
     });
     return () => {
       cancelled = true;
@@ -227,7 +260,15 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
         </div>
         {cameraOn && <div id="pack-qr-reader" className="mt-2 w-full overflow-hidden rounded-lg" />}
         {scanMsg && (
-          <p className={`mt-2 text-xs ${scanMsg.ok ? "text-[var(--ok)]" : "text-[var(--danger)]"}`}>
+          <p
+            className={`mt-2 text-xs ${
+              scanMsg.tone === "ok"
+                ? "text-[var(--ok)]"
+                : scanMsg.tone === "warn"
+                  ? "text-[var(--warn)]"
+                  : "text-[var(--danger)]"
+            }`}
+          >
             {scanMsg.text}
           </p>
         )}

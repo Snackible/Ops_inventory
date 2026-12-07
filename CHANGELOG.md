@@ -4,6 +4,21 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.4.1 — 2026-12-07
+
+- Pack scan: scanning a batch now autofills "Bulk taken" with that batch's full
+  remaining stock (the common case — pack the whole shipment; adjust down by hand
+  if not), and warns in amber when the scanned batch isn't the oldest, so a scan
+  can't quietly skip FIFO (the server already requires a reason either way).
+- Ratecard and PO-card reads now use Next's shared Data Cache (a few-minute
+  refresh for everyone, not one external fetch per page load per instance), so
+  the Inward/Hampers/Master pages stop re-hitting those apps on every visit.
+- Vendors fall back to a direct sheet read if the mirror table isn't there yet,
+  so the app keeps working before migration `0007` is applied (just not as fast).
+- Activity log drops the internal "Module" column.
+- Loading skeletons: admin report pages get a table-shaped skeleton, distinct from
+  the form/list/dashboard shapes.
+
 ## 1.4.0 — 2026-12-07
 
 - Vendors are now mirrored into our own database instead of being read live from
