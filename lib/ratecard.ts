@@ -49,7 +49,10 @@ async function fetchCached<T>(path: string): Promise<T> {
   if (!BASE) throw new Error("RATECARD_BASE_URL is not set");
   const hit = caches[path];
   if (hit && Date.now() - hit.at < TTL_MS) return hit.data as T;
-  const res = await fetch(`${BASE}${path}`, { cache: "no-store" });
+  const res = await fetch(`${BASE}${path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
   if (!res.ok) throw new Error(`Ratecard ${path} failed (${res.status})`);
   const data = (await res.json()) as T;
   caches[path] = { data, at: Date.now() };

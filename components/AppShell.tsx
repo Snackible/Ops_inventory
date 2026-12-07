@@ -43,9 +43,9 @@ export default function AppShell({
         </div>
       </header>
 
-      <main id="main" className="mx-auto w-full max-w-[760px] flex-1 px-4 pt-6 pb-28">
-        {children}
-        <p className="mt-10 text-center text-[11px] text-[var(--text-muted)]">
+      <main id="main" className="mx-auto flex w-full max-w-[760px] flex-1 flex-col px-4 pt-6 pb-28">
+        <div className="flex-1">{children}</div>
+        <p className="mt-12 pt-6 text-center text-[11px] text-[var(--text-faint)]">
           v{APP_VERSION} · {APP_COMMIT}
         </p>
       </main>

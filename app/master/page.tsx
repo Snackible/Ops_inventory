@@ -1,8 +1,9 @@
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
-import { getCurrentUser } from "@/lib/session";
+import VendorSync from "@/components/VendorSync";
+import { getCurrentUser, can } from "@/lib/session";
 import { listFlavourCodes } from "@/lib/flavourCodes";
-import { getVendors, isVendorsConfigured } from "@/lib/vendors";
+import { getVendors, getVendorSyncState, isVendorsConfigured } from "@/lib/vendors";
 import { getCatalog, getHamperConfig, isRatecardConfigured } from "@/lib/ratecard";
 
 export const dynamic = "force-dynamic";
@@ -17,11 +18,12 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
 export default async function MasterPage() {
   const user = await getCurrentUser();
-  const [codes, vendors, catalog, hamper] = await Promise.all([
+  const [codes, vendors, catalog, hamper, vendorSync] = await Promise.all([
     safe(() => listFlavourCodes(), []),
     safe(() => getVendors(), []),
     safe(() => getCatalog(), []),
     safe(() => getHamperConfig(), { boxes: [], addOns: [] }),
+    safe(() => getVendorSyncState("vendors"), null),
   ]);
   const confirmed = codes.filter((c) => c.status === "confirmed").length;
   const suggested = codes.filter((c) => c.status === "suggested").length;
@@ -51,7 +53,7 @@ export default async function MasterPage() {
     {
       title: "Vendors",
       value: isVendorsConfigured ? `${vendors.length} vendors` : "not connected",
-      note: "Live from the Snackible vendor sheet (SUP codes).",
+      note: "Mirrored from the Snackible vendor sheet into the DB (SUP codes).",
       live: isVendorsConfigured,
     },
   ];
@@ -60,8 +62,8 @@ export default async function MasterPage() {
     <AppShell user={user}>
       <h1 className="text-2xl font-semibold tracking-tight">Master data</h1>
       <p className="mt-1 text-sm text-[var(--text-muted)]">
-        One source of truth: the Ratecard and the vendor sheet are read live; only
-        flavour codes live here.
+        One source of truth: the Ratecard is read live; the vendor sheet is mirrored
+        into the database for speed; only flavour codes originate here.
       </p>
 
       <div className="mt-5 space-y-2">
@@ -91,6 +93,8 @@ export default async function MasterPage() {
           );
         })}
       </div>
+
+      {can(user, "admin") && isVendorsConfigured && <VendorSync initial={vendorSync} />}
 
       {(!isRatecardConfigured || !isVendorsConfigured) && (
         <p className="mt-4 text-xs text-[var(--text-muted)]">

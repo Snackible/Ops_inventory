@@ -4,6 +4,25 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.4.0 — 2026-12-07
+
+- Vendors are now mirrored into our own database instead of being read live from
+  the Google Sheet on every page. Reads are one fast local query; the mirror is
+  refreshed in the background when it goes stale, on an admin's manual **Resync**
+  (Master data), and automatically right after a new vendor is added. The sheet
+  stays the source of truth — the DB copy is a cache (migration `0007`,
+  `vendors` + `sync_state` tables).
+- Slow upstreams can no longer stall a page: every external read (vendor sheet,
+  Ratecard, PO cards) now has an 8s timeout, and vendor reads never block on the
+  network at all.
+- Switching tabs lands on a shaped skeleton of the page (header, content, nav)
+  instead of a lone spinner, so navigation feels instant even before data arrives.
+- More colour: each area of the app has its own hue — the nav tabs, the dashboard
+  KPIs, and the report/deeper-view cards now read in blue, violet, rose, teal,
+  green and amber alongside the burnt-orange brand (both light and dark).
+- Footer version/commit line is pinned to the bottom of the page instead of
+  floating under short content.
+
 ## 1.3.0 — 2026-12-07
 
 - Admins now land on the dashboard (`/admin`) instead of the operator home.

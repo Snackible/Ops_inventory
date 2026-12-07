@@ -85,25 +85,37 @@ function useCountUp(target: number, decimals = 0, duration = 850) {
   return decimals > 0 ? val.toFixed(decimals) : Math.round(val).toLocaleString();
 }
 
-type Tone = "accent" | "ok" | "warn" | "danger";
+type Tone = "accent" | "ok" | "warn" | "danger" | "blue" | "violet" | "rose" | "teal";
 
 const toneText: Record<Tone, string> = {
   accent: "text-[var(--accent-soft-fg)]",
   ok: "text-[var(--ok)]",
   warn: "text-[var(--warn)]",
   danger: "text-[var(--danger)]",
+  blue: "text-[var(--c-blue)]",
+  violet: "text-[var(--c-violet)]",
+  rose: "text-[var(--c-rose)]",
+  teal: "text-[var(--c-teal)]",
 };
 const toneSoftBg: Record<Tone, string> = {
   accent: "bg-[var(--accent-soft-bg)] text-[var(--accent-soft-fg)]",
   ok: "bg-[var(--ok-soft-bg)] text-[var(--ok)]",
   warn: "bg-[var(--warn-soft-bg)] text-[var(--warn)]",
   danger: "bg-[var(--danger-soft-bg)] text-[var(--danger)]",
+  blue: "bg-[var(--c-blue-soft)] text-[var(--c-blue)]",
+  violet: "bg-[var(--c-violet-soft)] text-[var(--c-violet)]",
+  rose: "bg-[var(--c-rose-soft)] text-[var(--c-rose)]",
+  teal: "bg-[var(--c-teal-soft)] text-[var(--c-teal)]",
 };
 const toneBar: Record<Tone, string> = {
   accent: "bg-[var(--accent)]",
   ok: "bg-[var(--ok)]",
   warn: "bg-[var(--warn)]",
   danger: "bg-[var(--danger)]",
+  blue: "bg-[var(--c-blue)]",
+  violet: "bg-[var(--c-violet)]",
+  rose: "bg-[var(--c-rose)]",
+  teal: "bg-[var(--c-teal)]",
 };
 
 function Stat({
@@ -269,7 +281,7 @@ export default function AdminDashboard({
                 value={summary.inward.registered}
                 unit={`${summary.inward.kgReceived.toFixed(0)} kg received`}
                 Icon={Package}
-                tone="accent"
+                tone="blue"
                 delay={60}
               />
               <Stat
@@ -285,7 +297,7 @@ export default function AdminDashboard({
                 value={summary.packing.runs}
                 unit={`${summary.packing.bagsFilled.toLocaleString()} bags filled`}
                 Icon={Cube}
-                tone="accent"
+                tone="violet"
                 delay={160}
               />
               <Stat
@@ -293,7 +305,7 @@ export default function AdminDashboard({
                 value={summary.hampers.submitted}
                 unit={`${summary.hampers.approved} approved`}
                 Icon={Gift}
-                tone="accent"
+                tone="rose"
                 delay={210}
               />
               <Stat
@@ -316,7 +328,7 @@ export default function AdminDashboard({
                 value={summary.dispatch.count}
                 unit="logged"
                 Icon={Truck}
-                tone="accent"
+                tone="teal"
                 delay={310}
               />
             </div>
@@ -496,7 +508,7 @@ export default function AdminDashboard({
                           </div>
                           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--app-bg-tint)]">
                             <div
-                              className="bar-fill h-full bg-[var(--accent-soft-fg)]"
+                              className="bar-fill h-full bg-[var(--c-violet)]"
                               style={{
                                 width: `${(p.remaining / maxSku) * 100}%`,
                                 animationDelay: `${200 + i * 50}ms`,
@@ -551,7 +563,7 @@ export default function AdminDashboard({
                             </span>
                             <span className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-[var(--app-bg-tint)]">
                               <span
-                                className="bar-fill block h-full rounded-full bg-[var(--accent-soft-fg)]"
+                                className="bar-fill block h-full rounded-full bg-[var(--c-blue)]"
                                 style={{ width: `${(r.kgReceived / maxItemKg) * 100}%` }}
                               />
                             </span>
@@ -604,7 +616,7 @@ export default function AdminDashboard({
                             </span>
                             <span className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-[var(--app-bg-tint)]">
                               <span
-                                className="bar-fill block h-full rounded-full bg-[var(--accent-soft-fg)]"
+                                className="bar-fill block h-full rounded-full bg-[var(--c-teal)]"
                                 style={{ width: `${(r.kgReceived / maxVendorKg) * 100}%` }}
                               />
                             </span>
@@ -633,15 +645,15 @@ export default function AdminDashboard({
       <Section title="Deeper views" delay={280}>
         <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {[
-            { href: "/admin/stock", label: "Stock & batch age", Icon: Stack },
-            { href: "/admin/trace", label: "Trace search", Icon: MagnifyingGlass },
-            { href: "/admin/alerts", label: "Alerts & flags", Icon: Flag },
-            { href: "/admin/output", label: "Daily output", Icon: ChartLine },
-            { href: "/admin/edit", label: "Edit past entries", Icon: PencilSimple },
+            { href: "/admin/stock", label: "Stock & batch age", Icon: Stack, tone: "blue" as Tone },
+            { href: "/admin/trace", label: "Trace search", Icon: MagnifyingGlass, tone: "violet" as Tone },
+            { href: "/admin/alerts", label: "Alerts & flags", Icon: Flag, tone: "warn" as Tone },
+            { href: "/admin/output", label: "Daily output", Icon: ChartLine, tone: "teal" as Tone },
+            { href: "/admin/edit", label: "Edit past entries", Icon: PencilSimple, tone: "rose" as Tone },
           ].map((l) => (
             <Link key={l.href} href={l.href} className="block">
               <div className="card-link flex items-center gap-2.5 p-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[var(--accent-soft-bg)] text-[var(--accent-soft-fg)]">
+                <span className={`flex h-8 w-8 items-center justify-center rounded-[9px] ${toneSoftBg[l.tone]}`}>
                   <l.Icon size={16} weight="duotone" />
                 </span>
                 <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{l.label}</span>

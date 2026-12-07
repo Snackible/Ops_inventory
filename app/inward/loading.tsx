@@ -1,5 +1,5 @@
-import PageSpinner from "@/components/PageSpinner";
+import PageSkeleton from "@/components/PageSkeleton";
 
 export default function Loading() {
-  return <PageSpinner />;
+  return <PageSkeleton variant="form" />;
 }

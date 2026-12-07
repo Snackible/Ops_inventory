@@ -2,6 +2,7 @@ import { optionalEnv } from "@/lib/env";
 import { getSessionUser } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 import { logEventSafe, EVENT_TYPES } from "@/lib/events";
+import { syncVendors } from "@/lib/vendors";
 
 // POST a vendor typed in on Inward ("+ Add new vendor") straight into the shared
 // Google Sheet, via the PO Card Generator's own vendor endpoint (it holds the
@@ -43,6 +44,9 @@ export async function POST(req: Request) {
       entityId: code,
       payload: { name },
     });
+    // The vendor now exists in the sheet — pull it into our mirror right away so it
+    // shows up in the Inward dropdown immediately, not after the stale window.
+    await syncVendors("new-vendor").catch(() => {});
     return ok({ vendor: { code, name: (json.companyName || json.name || name) as string } }, 201);
   });
 }

@@ -26,7 +26,10 @@ let cache: { data: POCard[]; at: number } | null = null;
 export async function getPOCards(force = false): Promise<POCard[]> {
   if (!isPOCardConfigured) return [];
   if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.data;
-  const res = await fetch(`${BASE}/api/pos/for-inward`, { cache: "no-store" });
+  const res = await fetch(`${BASE}/api/pos/for-inward`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
   if (!res.ok) throw new Error(`PO Card Generator /api/pos/for-inward failed (${res.status})`);
   const data = (await res.json()) as POCard[];
   cache = { data, at: Date.now() };

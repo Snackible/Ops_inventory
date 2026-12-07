@@ -8,6 +8,11 @@ import { optionalEnv } from "./env";
 
 const SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 
+// Hard cap on each Google call so a slow network can't stall a request. Vendor reads
+// now come from the local mirror (lib/vendors.ts), so the only callers of this are
+// background / on-demand syncs — a timeout there just means "try again next time".
+const FETCH_TIMEOUT_MS = 8000;
+
 export const isSheetsConfigured = Boolean(
   optionalEnv("GOOGLE_SERVICE_ACCOUNT_EMAIL") &&
     optionalEnv("GOOGLE_PRIVATE_KEY") &&
@@ -51,6 +56,7 @@ async function accessToken(): Promise<string> {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion,
     }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Google auth failed (${res.status})`);
   const data = (await res.json()) as { access_token: string; expires_in: number };
@@ -66,7 +72,11 @@ export async function readTab(title: string): Promise<string[][]> {
   const range = encodeURIComponent(quoteTab(title));
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${id}/values/${range}?valueRenderOption=FORMATTED_VALUE`,
-    { headers: { Authorization: `Bearer ${await accessToken()}` }, cache: "no-store" },
+    {
+      headers: { Authorization: `Bearer ${await accessToken()}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    },
   );
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
