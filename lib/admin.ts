@@ -381,6 +381,81 @@ export async function getAnalyticsByVendor(from: string, to: string): Promise<Ve
   }));
 }
 
+// ── 3d. Wastage analysis ─────────────────────────────────────────────────────
+// Packing loss is the money that goes out with the bin. Each completed run records
+// loss_kg and loss_pct (weight in minus weight packed + leftover); runs over the 1%
+// threshold are flagged. This rolls that up for the range and breaks it down by
+// item so the worst offenders are obvious.
+
+export interface WastageItemRow {
+  flavourCode: string;
+  productName: string;
+  runs: number;
+  consumedKg: number;
+  lossKg: number;
+  lossPct: number;
+  flagged: number;
+}
+
+export interface WastageSummary {
+  runs: number;
+  totalConsumedKg: number;
+  totalLossKg: number;
+  avgLossPct: number; // weight-weighted, not a mean of percentages
+  flaggedRuns: number;
+  byItem: WastageItemRow[];
+}
+
+export async function getWastageAnalysis(from: string, to: string): Promise<WastageSummary> {
+  const sql = getDb();
+  const toTs = `${to}T23:59:59.999`;
+
+  const [rows, names] = await Promise.all([
+    sql`
+      select flavour_code,
+             count(*)::int as runs,
+             coalesce(sum(consumed_kg), 0)::float8 as consumed_kg,
+             coalesce(sum(loss_kg), 0)::float8 as loss_kg,
+             coalesce(sum(case when loss_flagged then 1 else 0 end), 0)::int as flagged
+      from packing_runs
+      where status = 'completed'
+        and returned_at >= ${from}::timestamptz and returned_at <= ${toTs}::timestamptz
+      group by flavour_code
+    `,
+    sql`select distinct flavour_code, product_name from batches`,
+  ]) as [
+    { flavour_code: string; runs: number; consumed_kg: number; loss_kg: number; flagged: number }[],
+    { flavour_code: string; product_name: string }[],
+  ];
+
+  const nameMap = new Map(names.map((n) => [n.flavour_code, n.product_name]));
+  const byItem = rows
+    .map((r) => ({
+      flavourCode: r.flavour_code,
+      productName: nameMap.get(r.flavour_code) ?? r.flavour_code,
+      runs: r.runs,
+      consumedKg: r.consumed_kg,
+      lossKg: r.loss_kg,
+      lossPct: r.consumed_kg > 0 ? (r.loss_kg / r.consumed_kg) * 100 : 0,
+      flagged: r.flagged,
+    }))
+    .sort((a, b) => b.lossKg - a.lossKg);
+
+  const runs = byItem.reduce((s, r) => s + r.runs, 0);
+  const totalConsumedKg = byItem.reduce((s, r) => s + r.consumedKg, 0);
+  const totalLossKg = byItem.reduce((s, r) => s + r.lossKg, 0);
+  const flaggedRuns = byItem.reduce((s, r) => s + r.flagged, 0);
+
+  return {
+    runs,
+    totalConsumedKg,
+    totalLossKg,
+    avgLossPct: totalConsumedKg > 0 ? (totalLossKg / totalConsumedKg) * 100 : 0,
+    flaggedRuns,
+    byItem,
+  };
+}
+
 // ── 4. Trace search ─────────────────────────────────────────────────────────
 // Complaint -> packed SKU / run / batch -> vendor -> who packed. The hamper, QC
 // and dispatch legs arrive with M5/M6; until then this traces the stock-flow legs

@@ -4,6 +4,17 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.3.0 — 2026-12-07
+
+- Admins now land on the dashboard (`/admin`) instead of the operator home.
+- Admin dashboard redesigned: animated KPI cards (count-up), a **wastage
+  analysis** panel (total packing loss, weighted avg loss % against the 1%
+  target, worst offenders by item), live inventory with inline bars, and
+  item/vendor breakdowns with kg bars. Deeper reports moved under a tidy
+  "Deeper views" card row.
+- Motion: dependency-free entrance + bar-grow animations, honoured by the
+  existing reduced-motion rule.
+
 ## 1.2.0 — 2026-12-04
 
 - Admin: edit past entries — correct an inward lot, hamper batch, dispatch
