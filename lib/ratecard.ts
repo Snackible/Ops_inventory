@@ -47,7 +47,7 @@ export interface Box {
 export interface AddOn {
   id: string;
   name: string;
-  cost?: number;
+  costPerUnit?: number;
 }
 
 export interface HamperConfig {
@@ -74,12 +74,11 @@ async function fetchUpstream<T>(path: string): Promise<T> {
 
 /** Pull the whole snapshot straight from the Ratecard app. The only place that touches it. */
 async function fetchSnapshot(): Promise<RatecardSnapshot> {
-  const [catalog, boxes, addOns] = await Promise.all([
+  const [catalog, hamperConfig] = await Promise.all([
     fetchUpstream<CatalogItem[]>("/api/items"),
-    fetchUpstream<Box[]>("/api/hamper/boxes"),
-    fetchUpstream<AddOn[]>("/api/hamper/addons"),
+    fetchUpstream<{ boxes: Box[]; addOns: AddOn[] }>("/api/hamper/box-types"),
   ]);
-  return { catalog, hamper: { boxes, addOns } };
+  return { catalog, hamper: { boxes: hamperConfig.boxes, addOns: hamperConfig.addOns } };
 }
 
 // Fallback: a direct (in-memory cached) read for when the cache table isn't there

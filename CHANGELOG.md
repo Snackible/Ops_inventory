@@ -4,6 +4,20 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.4.3 — 2026-12-09
+
+- Fix: hamper box presets and add-ons showed up empty on Hampers/Master. The
+  mirror was reading two endpoints the B2B Ratecard app doesn't have
+  (`/api/hamper/boxes`, `/api/hamper/addons`) instead of its real one
+  (`/api/hamper/box-types`) — since the sync fetched the catalog, boxes and
+  add-ons together, the missing endpoints silently emptied the catalog too.
+  Pre-existing, not caused by the DB-mirror change; just surfaced by it.
+- Pack: the batch field now searches by item name (and flavour code), not
+  just the exact batch code — matches the Inward form's vendor/flavour/PO
+  search instead of a plain dropdown.
+- Inward: vendor invoice/label photo pickers are real buttons now instead of
+  the bare OS file-input text.
+
 ## 1.4.2 — 2026-12-07
 
 - Tab switches no longer block on the data: every page now renders its shell

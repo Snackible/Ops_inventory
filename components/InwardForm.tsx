@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { UploadSimple, X } from "@phosphor-icons/react";
 import { anyMatch } from "@/lib/textMatch";
 import { poCardOptions, vendorDigits, type POCard } from "@/lib/poCardMatch";
 import SearchableSelect, { type SearchableOption } from "./SearchableSelect";
@@ -565,26 +566,40 @@ export default function InwardForm({
       <label className="flex flex-col gap-1">
         <span className={label}>Vendor invoice (optional)</span>
         <div className="flex items-center gap-2">
+          <label
+            htmlFor="invoice-upload"
+            className={`btn btn-ghost shrink-0 gap-1.5 px-3 py-1.5 text-xs ${
+              invoiceUploading ? "pointer-events-none opacity-60" : ""
+            }`}
+          >
+            <UploadSimple size={14} />
+            {invoiceUrl ? "Replace file" : "Choose file"}
+          </label>
           <input
+            id="invoice-upload"
             type="file"
             accept="image/*,application/pdf"
             onChange={onInvoiceChange}
-            className="flex-1 text-xs text-[var(--text-muted)]"
+            disabled={invoiceUploading}
+            className="sr-only"
           />
           {invoiceUploading && <span className="text-xs text-[var(--text-muted)]">Uploading…</span>}
           {invoiceUrl && !invoiceUploading && (
-            <button
-              type="button"
-              onClick={clearInvoice}
-              className="shrink-0 text-xs text-[var(--danger)] hover:underline"
-            >
-              Remove
-            </button>
+            <>
+              <span className="min-w-0 truncate text-xs text-[var(--ok)]">
+                {invoiceName ?? "Uploaded"}
+              </span>
+              <button
+                type="button"
+                onClick={clearInvoice}
+                aria-label="Remove the vendor invoice"
+                className="btn btn-ghost shrink-0 px-1.5 py-1.5"
+              >
+                <X size={13} />
+              </button>
+            </>
           )}
         </div>
-        {invoiceUrl && !invoiceUploading && (
-          <span className="text-xs text-[var(--ok)]">Uploaded{invoiceName ? `: ${invoiceName}` : ""}</span>
-        )}
         <span className="text-[11px] text-[var(--text-muted)]">
           Attach the vendor invoice now — the admin or QC check needs it before deciding.
         </span>
@@ -593,26 +608,40 @@ export default function InwardForm({
       <label className="flex flex-col gap-1">
         <span className={label}>Vendor label photo (optional)</span>
         <div className="flex items-center gap-2">
+          <label
+            htmlFor="label-photo-upload"
+            className={`btn btn-ghost shrink-0 gap-1.5 px-3 py-1.5 text-xs ${
+              labelPhotoUploading ? "pointer-events-none opacity-60" : ""
+            }`}
+          >
+            <UploadSimple size={14} />
+            {labelPhotoUrl ? "Replace file" : "Choose file"}
+          </label>
           <input
+            id="label-photo-upload"
             type="file"
             accept="image/*"
             onChange={onLabelPhotoChange}
-            className="flex-1 text-xs text-[var(--text-muted)]"
+            disabled={labelPhotoUploading}
+            className="sr-only"
           />
           {labelPhotoUploading && <span className="text-xs text-[var(--text-muted)]">Uploading…</span>}
           {labelPhotoUrl && !labelPhotoUploading && (
-            <button
-              type="button"
-              onClick={clearLabelPhoto}
-              className="shrink-0 text-xs text-[var(--danger)] hover:underline"
-            >
-              Remove
-            </button>
+            <>
+              <span className="min-w-0 truncate text-xs text-[var(--ok)]">
+                {labelPhotoName ?? "Uploaded"}
+              </span>
+              <button
+                type="button"
+                onClick={clearLabelPhoto}
+                aria-label="Remove the vendor label photo"
+                className="btn btn-ghost shrink-0 px-1.5 py-1.5"
+              >
+                <X size={13} />
+              </button>
+            </>
           )}
         </div>
-        {labelPhotoUrl && !labelPhotoUploading && (
-          <span className="text-xs text-[var(--ok)]">Uploaded{labelPhotoName ? `: ${labelPhotoName}` : ""}</span>
-        )}
         <span className="text-[11px] text-[var(--text-muted)]">
           A photo of the vendor&apos;s own label on the sack, for the admin/QC check.
         </span>

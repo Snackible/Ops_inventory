@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, X } from "@phosphor-icons/react";
+import SearchableSelect from "./SearchableSelect";
 
 // Step 1 of packing: check bulk kg out of an accepted batch. Batches come from
 // the server (M3 accepted + open stock, oldest-arrival first). Soft FIFO: if you
@@ -211,6 +212,12 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
 
   const batchOption = (b: OpenBatchOption) =>
     `${b.batchCode} · ${b.productName} · ${b.remainingKg} kg · arr ${b.arrivalDate}`;
+  const batchSearchOptions = (list: OpenBatchOption[]) =>
+    list.map((b) => ({
+      value: b.batchCode,
+      label: batchOption(b),
+      searchText: `${b.productName} ${b.flavourCode} ${b.batchCode}`,
+    }));
 
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
@@ -281,14 +288,12 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
 
       <label className="flex flex-col gap-1">
         <span className={label}>{twoPart ? "Dip batch (its code goes on the carton)" : "Batch"}</span>
-        <select className={field} value={primary} onChange={(e) => setPrimary(e.target.value)} required>
-          <option value="">Select batch…</option>
-          {batches.map((b) => (
-            <option key={b.batchCode} value={b.batchCode}>
-              {batchOption(b)}
-            </option>
-          ))}
-        </select>
+        <SearchableSelect
+          value={primary}
+          options={batchSearchOptions(batches)}
+          placeholder="Select or search by item…"
+          onSelect={setPrimary}
+        />
       </label>
 
       <label className="flex flex-col gap-1">
@@ -308,16 +313,12 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
         <>
           <label className="flex flex-col gap-1">
             <span className={label}>Chips / sticks batch</span>
-            <select className={field} value={secondary} onChange={(e) => setSecondary(e.target.value)} required>
-              <option value="">Select batch…</option>
-              {batches
-                .filter((b) => b.batchCode !== primary)
-                .map((b) => (
-                  <option key={b.batchCode} value={b.batchCode}>
-                    {batchOption(b)}
-                  </option>
-                ))}
-            </select>
+            <SearchableSelect
+              value={secondary}
+              options={batchSearchOptions(batches.filter((b) => b.batchCode !== primary))}
+              placeholder="Select or search by item…"
+              onSelect={setSecondary}
+            />
           </label>
           <label className="flex flex-col gap-1">
             <span className={label}>Chips taken (kg)</span>
@@ -352,7 +353,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
 
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy || !primary || (twoPart && !secondary)}
         className="btn btn-primary w-full px-4 py-2.5"
       >
         {busy ? "Checking out…" : "Check out bulk"}
