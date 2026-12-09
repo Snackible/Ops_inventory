@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { CatalogItem } from "@/lib/ratecard";
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -21,12 +22,17 @@ function todayStr() {
 }
 
 // Accept a truck return or a bounced-back dispatch as a new RTO case — the
-// Return_Cases step of the ported spreadsheet. Batch lines, disposition and
-// packaging are added from the case's own detail page once it exists.
-export default function RtoCaseForm() {
+// Return_Cases step of the ported spreadsheet. SKU/batch/qty here (all
+// optional) create the case's first batch line in the same step, for the
+// common single-batch case — more lines, disposition and packaging are added
+// from the case's own detail page.
+export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
   const router = useRouter();
   const [vendor, setVendor] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
+  const [sku, setSku] = useState("");
+  const [batchNo, setBatchNo] = useState("");
+  const [qtyReturned, setQtyReturned] = useState("");
   const [dispatchDate, setDispatchDate] = useState("");
   const [cancelDate, setCancelDate] = useState("");
   const [arrivalDate, setArrivalDate] = useState(todayStr());
@@ -47,6 +53,9 @@ export default function RtoCaseForm() {
       const data = await post("/api/rto", {
         vendor: vendor || null,
         invoiceNo: invoiceNo || null,
+        sku: sku || null,
+        batchNo: batchNo || null,
+        qtyReturned: qtyReturned ? Number(qtyReturned) : 0,
         dispatchDate: dispatchDate || null,
         cancelDate: cancelDate || null,
         arrivalDate,
@@ -58,6 +67,9 @@ export default function RtoCaseForm() {
       setCreated(data.case.case_code);
       setVendor("");
       setInvoiceNo("");
+      setSku("");
+      setBatchNo("");
+      setQtyReturned("");
       setDispatchDate("");
       setCancelDate("");
       setArrivalDate(todayStr());
@@ -82,7 +94,8 @@ export default function RtoCaseForm() {
       )}
       {created && (
         <div className="rounded-lg border border-[var(--ok)] bg-[var(--ok-soft-bg)] px-3 py-2 text-sm text-[var(--ok)]">
-          Accepted <span className="font-mono font-semibold">{created}</span>. Add its batch lines from the case page.
+          Accepted <span className="font-mono font-semibold">{created}</span>. Add more batch lines, disposition
+          and packaging from the case page.
         </div>
       )}
 
@@ -94,6 +107,39 @@ export default function RtoCaseForm() {
         <label className="flex flex-col gap-1">
           <span className="field-label">Invoice no.</span>
           <input className={field} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
+        </label>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="field-label">SKU</span>
+          <input
+            className={field}
+            list="rto-case-catalog"
+            value={sku}
+            onChange={(e) => setSku(e.target.value)}
+            placeholder="What's coming back"
+          />
+          <datalist id="rto-case-catalog">
+            {catalog.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </datalist>
+          {sku && (
+            <span className="text-xs text-[var(--text-muted)]">
+              {catalog.find((c) => c.id === sku)?.name ?? "Not in the catalog — will still be saved as typed"}
+            </span>
+          )}
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Batch no.</span>
+          <input className={field} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Qty returned</span>
+          <input className={field} type="number" min="0" value={qtyReturned} onChange={(e) => setQtyReturned(e.target.value)} />
         </label>
       </div>
 

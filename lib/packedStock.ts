@@ -29,12 +29,13 @@ export async function addPackedStock(input: {
   runCode: string;
   qty: number;
   actor?: string | null;
+  reason?: string;
 }): Promise<void> {
   if (input.qty <= 0) throw new Error("addPackedStock: qty must be positive");
   const sql = getDb();
   await sql`
     insert into packed_stock (sku, run_code, qty, reason, actor)
-    values (${input.sku}, ${input.runCode}, ${input.qty}, 'packed', ${input.actor ?? null})
+    values (${input.sku}, ${input.runCode}, ${input.qty}, ${input.reason ?? "packed"}, ${input.actor ?? null})
   `;
 }
 

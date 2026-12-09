@@ -13,8 +13,9 @@ const ACTIONS = new Set<RtoAction>([
 ]);
 
 // POST /api/rto/:code/log — { batchNo, logDate?, action, channel?, qty, cashReceived?,
-//   repackingLabour?, newMaterial?, otherCost?, disposalCost? } — only after the
-//   movement has actually happened.
+//   repackingLabour?, newMaterial?, otherCost?, disposalCost?, addToStock? } — only
+//   after the movement has actually happened. addToStock puts qty back into
+//   packed_stock and is rejected unless the batch line's condition is "intact".
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
   return route(async () => {
     const user = await getSessionUser();
@@ -37,6 +38,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
         otherCost: Number(b.otherCost) || 0,
         disposalCost: Number(b.disposalCost) || 0,
         loggedBy: user.username,
+        addToStock: b.addToStock === true,
       });
       return ok({ entry }, 201);
     } catch (e) {

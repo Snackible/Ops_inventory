@@ -5,8 +5,17 @@ import PageHeader from "@/components/PageHeader";
 import RtoCaseDetail from "@/components/RtoCaseDetail";
 import { can, getCurrentUser } from "@/lib/session";
 import { getCaseDetail } from "@/lib/rto";
+import { getCatalog, type CatalogItem } from "@/lib/ratecard";
 
 export const dynamic = "force-dynamic";
+
+async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    return fallback;
+  }
+}
 
 export default async function RtoCasePage({ params }: { params: Promise<{ code: string }> }) {
   const user = await getCurrentUser();
@@ -20,7 +29,7 @@ export default async function RtoCasePage({ params }: { params: Promise<{ code: 
   }
 
   const { code } = await params;
-  const detail = await getCaseDetail(code);
+  const [detail, catalog] = await Promise.all([getCaseDetail(code), safe(() => getCatalog(), [] as CatalogItem[])]);
   if (!detail) notFound();
 
   return (
@@ -32,7 +41,7 @@ export default async function RtoCasePage({ params }: { params: Promise<{ code: 
         Icon={ArrowUUpLeft}
       />
       <div className="mt-5">
-        <RtoCaseDetail detail={detail} />
+        <RtoCaseDetail detail={detail} catalog={catalog} />
       </div>
     </AppShell>
   );

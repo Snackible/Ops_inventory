@@ -12,6 +12,7 @@ import {
   type RtoCondition,
   type RtoStatus,
 } from "@/lib/rto";
+import type { CatalogItem } from "@/lib/ratecard";
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -39,10 +40,14 @@ function money(n: number): string {
   return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
 
+function catalogName(catalog: CatalogItem[], sku: string): string | undefined {
+  return catalog.find((c) => c.id === sku)?.name;
+}
+
 const field = "field";
 const STATUS_LABEL: Record<RtoStatus, string> = { open: "Open", in_progress: "In progress", closed: "Closed" };
 
-export default function RtoCaseDetail({ detail }: { detail: RtoCaseDetailData }) {
+export default function RtoCaseDetail({ detail, catalog }: { detail: RtoCaseDetailData; catalog: CatalogItem[] }) {
   const router = useRouter();
   const { case: c, lines, log, packaging, pnl } = detail;
   const [error, setError] = useState<string | null>(null);
@@ -113,12 +118,14 @@ export default function RtoCaseDetail({ detail }: { detail: RtoCaseDetailData })
         </div>
       </div>
 
-      <BatchLinesSection caseCode={c.case_code} lines={lines} />
-      <DispositionSection caseCode={c.case_code} log={log} batchNos={lines.map((l) => l.batch_no)} />
+      <BatchLinesSection caseCode={c.case_code} lines={lines} catalog={catalog} />
+      <DispositionSection caseCode={c.case_code} log={log} lines={lines} />
       <PackagingSection
         caseCode={c.case_code}
         packaging={packaging}
         skus={Array.from(new Set(lines.map((l) => l.sku)))}
+        batchNos={Array.from(new Set(lines.map((l) => l.batch_no)))}
+        catalog={catalog}
       />
     </div>
   );
@@ -171,7 +178,15 @@ function SectionShell({
   );
 }
 
-function BatchLinesSection({ caseCode, lines }: { caseCode: string; lines: RtoCaseDetailData["lines"] }) {
+function BatchLinesSection({
+  caseCode,
+  lines,
+  catalog,
+}: {
+  caseCode: string;
+  lines: RtoCaseDetailData["lines"];
+  catalog: CatalogItem[];
+}) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -224,9 +239,21 @@ function BatchLinesSection({ caseCode, lines }: { caseCode: string; lines: RtoCa
         <form onSubmit={submit} className="space-y-2.5">
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <div className="grid grid-cols-2 gap-2.5">
-            <input className={field} placeholder="SKU" value={sku} onChange={(e) => setSku(e.target.value)} required />
+            <input className={field} list="rto-batch-catalog" placeholder="SKU" value={sku} onChange={(e) => setSku(e.target.value)} required />
             <input className={field} placeholder="Batch no." value={batchNo} onChange={(e) => setBatchNo(e.target.value)} required />
+            <datalist id="rto-batch-catalog">
+              {catalog.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </datalist>
           </div>
+          {sku && (
+            <p className="-mt-1.5 text-xs text-[var(--text-muted)]">
+              {catalogName(catalog, sku) ?? "Not in the catalog — will still be saved as typed"}
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-2.5">
             <input className={field} type="number" min="0" placeholder="Qty returned" value={qtyReturned} onChange={(e) => setQtyReturned(e.target.value)} required />
             <input className={field} type="number" min="0" placeholder="Qty damaged" value={qtyDamaged} onChange={(e) => setQtyDamaged(e.target.value)} />
@@ -255,7 +282,7 @@ function BatchLinesSection({ caseCode, lines }: { caseCode: string; lines: RtoCa
           <div key={l.id} className="flex items-center gap-2.5 rounded-[10px] border border-[var(--panel-border)] px-3 py-2 text-sm">
             <span className="min-w-0 flex-1">
               <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{l.batch_no}</span>
-              <span className="ml-2 text-[var(--text-secondary)]">{l.sku}</span>
+              <span className="ml-2 text-[var(--text-secondary)]">{catalogName(catalog, l.sku) ?? l.sku}</span>
               <span className="ml-2 text-xs text-[var(--text-muted)]">
                 {l.qty_returned} returned{l.qty_damaged > 0 ? ` · ${l.qty_damaged} damaged` : ""}
               </span>
@@ -273,11 +300,11 @@ function BatchLinesSection({ caseCode, lines }: { caseCode: string; lines: RtoCa
 function DispositionSection({
   caseCode,
   log,
-  batchNos,
+  lines,
 }: {
   caseCode: string;
   log: RtoCaseDetailData["log"];
-  batchNos: string[];
+  lines: RtoCaseDetailData["lines"];
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
@@ -289,6 +316,10 @@ function DispositionSection({
   const [qty, setQty] = useState("");
   const [cashReceived, setCashReceived] = useState("");
   const [otherCost, setOtherCost] = useState("");
+  const [addToStock, setAddToStock] = useState(false);
+
+  const selectedLine = lines.find((l) => l.batch_no === batchNo);
+  const canAddToStock = selectedLine?.condition === "intact";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -302,11 +333,13 @@ function DispositionSection({
         qty: Number(qty),
         cashReceived: cashReceived ? Number(cashReceived) : 0,
         otherCost: otherCost ? Number(otherCost) : 0,
+        addToStock: canAddToStock && addToStock,
       });
       setBatchNo("");
       setQty("");
       setCashReceived("");
       setOtherCost("");
+      setAddToStock(false);
       setAdding(false);
       router.refresh();
     } catch (e) {
@@ -326,9 +359,17 @@ function DispositionSection({
         <form onSubmit={submit} className="space-y-2.5">
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <div className="grid grid-cols-2 gap-2.5">
-            <select className={field} value={batchNo} onChange={(e) => setBatchNo(e.target.value)} required>
+            <select
+              className={field}
+              value={batchNo}
+              onChange={(e) => {
+                setBatchNo(e.target.value);
+                setAddToStock(false);
+              }}
+              required
+            >
               <option value="">Batch no…</option>
-              {batchNos.map((b) => (
+              {Array.from(new Set(lines.map((l) => l.batch_no))).map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>
@@ -357,6 +398,17 @@ function DispositionSection({
             <input className={field} type="number" min="0" step="0.01" placeholder="Cash received" value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} />
             <input className={field} type="number" min="0" step="0.01" placeholder="Other cost" value={otherCost} onChange={(e) => setOtherCost(e.target.value)} />
           </div>
+          <label className={`flex items-center gap-2 text-xs ${canAddToStock ? "text-[var(--text-secondary)]" : "text-[var(--text-muted)]"}`}>
+            <input
+              type="checkbox"
+              checked={addToStock}
+              disabled={!canAddToStock}
+              onChange={(e) => setAddToStock(e.target.checked)}
+            />
+            {canAddToStock
+              ? "Add this qty back to sellable stock"
+              : "Add back to stock — only for intact batch lines"}
+          </label>
           <button type="submit" disabled={busy} className="btn btn-primary w-full px-3 py-2 text-sm">
             {busy ? "Logging…" : "Log disposition"}
           </button>
@@ -374,6 +426,11 @@ function DispositionSection({
                 {RTO_ACTIONS.find((a) => a.value === d.action)?.label ?? d.action}
               </span>
               <span className="ml-2 text-xs text-[var(--text-muted)]">{d.qty} units</span>
+              {d.added_to_stock && (
+                <span className="ml-2 rounded-full bg-[var(--ok-soft-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--ok)]">
+                  +stock
+                </span>
+              )}
             </span>
             <span className="shrink-0 text-xs text-[var(--text-muted)]">{money(d.cash_received)}</span>
           </div>
@@ -387,10 +444,14 @@ function PackagingSection({
   caseCode,
   packaging,
   skus,
+  batchNos,
+  catalog,
 }: {
   caseCode: string;
   packaging: RtoCaseDetailData["packaging"];
   skus: string[];
+  batchNos: string[];
+  catalog: CatalogItem[];
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
@@ -398,6 +459,7 @@ function PackagingSection({
   const [error, setError] = useState<string | null>(null);
   const [item, setItem] = useState("");
   const [sku, setSku] = useState("");
+  const [batchNo, setBatchNo] = useState("");
   const [qtyReturned, setQtyReturned] = useState("");
   const [qtyReused, setQtyReused] = useState("");
   const [qtyScrapped, setQtyScrapped] = useState("");
@@ -412,6 +474,7 @@ function PackagingSection({
       await post(`/api/rto/${caseCode}/packaging`, {
         item,
         sku: sku || null,
+        batchNo: batchNo || null,
         qtyReturned: qtyReturned ? Number(qtyReturned) : 0,
         qtyReused: qtyReused ? Number(qtyReused) : 0,
         qtyScrapped: qtyScrapped ? Number(qtyScrapped) : 0,
@@ -420,6 +483,7 @@ function PackagingSection({
       });
       setItem("");
       setSku("");
+      setBatchNo("");
       setQtyReturned("");
       setQtyReused("");
       setQtyScrapped("");
@@ -443,15 +507,28 @@ function PackagingSection({
       form={
         <form onSubmit={submit} className="space-y-2.5">
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
+          <input className={field} placeholder="Item (e.g. shipper carton)" value={item} onChange={(e) => setItem(e.target.value)} required />
           <div className="grid grid-cols-2 gap-2.5">
-            <input className={field} placeholder="Item (e.g. shipper carton)" value={item} onChange={(e) => setItem(e.target.value)} required />
-            <input className={field} list="rto-packaging-skus" placeholder="SKU received" value={sku} onChange={(e) => setSku(e.target.value)} />
+            <input className={field} list="rto-packaging-skus" placeholder="SKU received (optional)" value={sku} onChange={(e) => setSku(e.target.value)} />
+            <input className={field} list="rto-packaging-batches" placeholder="Batch no. (optional)" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
             <datalist id="rto-packaging-skus">
-              {skus.map((s) => (
-                <option key={s} value={s} />
+              {Array.from(new Set([...skus, ...catalog.map((c) => c.id)])).map((s) => (
+                <option key={s} value={s}>
+                  {catalogName(catalog, s)}
+                </option>
+              ))}
+            </datalist>
+            <datalist id="rto-packaging-batches">
+              {batchNos.map((b) => (
+                <option key={b} value={b} />
               ))}
             </datalist>
           </div>
+          {sku && (
+            <p className="-mt-1.5 text-xs text-[var(--text-muted)]">
+              {catalogName(catalog, sku) ?? "Not in the catalog — will still be saved as typed"}
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-2.5">
             <input className={field} type="number" min="0" placeholder="Returned" value={qtyReturned} onChange={(e) => setQtyReturned(e.target.value)} />
             <input className={field} type="number" min="0" placeholder="Reused" value={qtyReused} onChange={(e) => setQtyReused(e.target.value)} />
@@ -477,6 +554,7 @@ function PackagingSection({
           <div key={p.id} className="flex items-center gap-2.5 rounded-[10px] border border-[var(--panel-border)] px-3 py-2 text-sm">
             <span className="min-w-0 flex-1">
               {p.sku && <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{p.sku}</span>}
+              {p.batch_no && <span className="ml-1.5 font-mono text-xs text-[var(--text-muted)]">({p.batch_no})</span>}
               <span className="ml-2 text-[var(--text-secondary)]">{p.item}</span>
               <span className="ml-2 text-xs text-[var(--text-muted)]">
                 {p.qty_reused} reused · {p.qty_scrapped} scrapped

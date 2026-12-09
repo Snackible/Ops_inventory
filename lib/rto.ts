@@ -1,6 +1,7 @@
 import { getDb } from "./db";
 import { logEvent, EVENT_TYPES } from "./events";
 import { audit } from "./audit";
+import { addPackedStock } from "./packedStock";
 
 // M9 RTO (Return to Origin): a shipment comes back — a vendor/distributor truck
 // return, or a dispatched order bouncing back — and the operator accepts it as
@@ -103,6 +104,7 @@ export interface RtoDispositionEntry {
   other_cost: number;
   disposal_cost: number;
   logged_by: string | null;
+  added_to_stock: boolean;
   created_at: string;
 }
 
@@ -111,6 +113,7 @@ export interface RtoPackagingEntry {
   case_code: string;
   item: string;
   sku: string | null;
+  batch_no: string | null;
   qty_returned: number;
   qty_reused: number;
   qty_scrapped: number;
@@ -305,11 +308,11 @@ export async function getCaseDetail(caseCode: string): Promise<RtoCaseDetail | n
       select id, case_code, batch_no, log_date::text as log_date, action, channel, qty,
         cash_received::float8 as cash_received, repacking_labour::float8 as repacking_labour,
         new_material::float8 as new_material, other_cost::float8 as other_cost,
-        disposal_cost::float8 as disposal_cost, logged_by, created_at::text as created_at
+        disposal_cost::float8 as disposal_cost, logged_by, added_to_stock, created_at::text as created_at
       from rto_disposition_log where case_code = ${caseCode} order by id
     `,
     sql`
-      select id, case_code, item, sku, qty_returned, qty_reused, qty_scrapped,
+      select id, case_code, item, sku, batch_no, qty_returned, qty_reused, qty_scrapped,
         unit_cost::float8 as unit_cost, part_of_resold_goods, created_at::text as created_at
       from rto_packaging_log where case_code = ${caseCode} order by id
     `,
@@ -364,24 +367,52 @@ export async function addDispositionEntry(
     otherCost?: number;
     disposalCost?: number;
     loggedBy?: string | null;
+    /** Puts `qty` back into packed_stock for the batch line's SKU — only when it's intact. */
+    addToStock?: boolean;
   },
 ): Promise<RtoDispositionEntry> {
   if (!input.batchNo) throw new Error("Batch number is required");
   if (!Number.isFinite(input.qty) || input.qty <= 0) throw new Error("Qty must be greater than 0");
   const sql = getDb();
+
+  let restockSku: string | null = null;
+  if (input.addToStock) {
+    const lineRows = (await sql`
+      select sku, condition from rto_batch_lines
+      where case_code = ${caseCode} and batch_no = ${input.batchNo}
+      order by id desc limit 1
+    `) as { sku: string; condition: RtoCondition }[];
+    const line = lineRows[0];
+    if (!line) throw new Error("No batch line found for that batch number");
+    if (line.condition !== "intact") throw new Error("Only intact batch lines can be added back to stock");
+    restockSku = line.sku;
+  }
+
   const rows = (await sql`
     insert into rto_disposition_log (case_code, batch_no, log_date, action, channel, qty,
-      cash_received, repacking_labour, new_material, other_cost, disposal_cost, logged_by)
+      cash_received, repacking_labour, new_material, other_cost, disposal_cost, logged_by, added_to_stock)
     values (${caseCode}, ${input.batchNo}, ${input.logDate ?? new Date().toISOString().slice(0, 10)},
       ${input.action}, ${input.channel ?? null}, ${input.qty}, ${input.cashReceived ?? 0},
       ${input.repackingLabour ?? 0}, ${input.newMaterial ?? 0}, ${input.otherCost ?? 0},
-      ${input.disposalCost ?? 0}, ${input.loggedBy ?? null})
+      ${input.disposalCost ?? 0}, ${input.loggedBy ?? null}, ${restockSku !== null})
     returning id, case_code, batch_no, log_date::text as log_date, action, channel, qty,
       cash_received::float8 as cash_received, repacking_labour::float8 as repacking_labour,
       new_material::float8 as new_material, other_cost::float8 as other_cost,
-      disposal_cost::float8 as disposal_cost, logged_by, created_at::text as created_at
+      disposal_cost::float8 as disposal_cost, logged_by, added_to_stock, created_at::text as created_at
   `) as RtoDispositionEntry[];
-  return rows[0];
+  const entry = rows[0];
+
+  if (restockSku !== null) {
+    await addPackedStock({
+      sku: restockSku,
+      runCode: `${caseCode}-${input.batchNo}`,
+      qty: input.qty,
+      actor: input.loggedBy ?? null,
+      reason: "rto_restock",
+    });
+  }
+
+  return entry;
 }
 
 export async function addPackagingEntry(
@@ -389,6 +420,7 @@ export async function addPackagingEntry(
   input: {
     item: string;
     sku?: string | null;
+    batchNo?: string | null;
     qtyReturned?: number;
     qtyReused?: number;
     qtyScrapped?: number;
@@ -399,11 +431,11 @@ export async function addPackagingEntry(
   if (!input.item) throw new Error("Item is required");
   const sql = getDb();
   const rows = (await sql`
-    insert into rto_packaging_log (case_code, item, sku, qty_returned, qty_reused, qty_scrapped,
+    insert into rto_packaging_log (case_code, item, sku, batch_no, qty_returned, qty_reused, qty_scrapped,
       unit_cost, part_of_resold_goods)
-    values (${caseCode}, ${input.item}, ${input.sku ?? null}, ${input.qtyReturned ?? 0}, ${input.qtyReused ?? 0},
-      ${input.qtyScrapped ?? 0}, ${input.unitCost ?? 0}, ${input.partOfResoldGoods ?? false})
-    returning id, case_code, item, sku, qty_returned, qty_reused, qty_scrapped,
+    values (${caseCode}, ${input.item}, ${input.sku ?? null}, ${input.batchNo ?? null}, ${input.qtyReturned ?? 0},
+      ${input.qtyReused ?? 0}, ${input.qtyScrapped ?? 0}, ${input.unitCost ?? 0}, ${input.partOfResoldGoods ?? false})
+    returning id, case_code, item, sku, batch_no, qty_returned, qty_reused, qty_scrapped,
       unit_cost::float8 as unit_cost, part_of_resold_goods, created_at::text as created_at
   `) as RtoPackagingEntry[];
   return rows[0];

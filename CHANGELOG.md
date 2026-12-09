@@ -4,6 +4,25 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.6.0 — 2026-12-09
+
+- Added a batch number field to the RTO packaging log, alongside the SKU
+  field — optional, same as SKU, and suggested from the case's own batch
+  lines.
+- SKU, batch number and qty returned are now on the Accept RTO case form
+  itself (they were previously only reachable from the case's own detail
+  page after creating it) — filling them in creates the case's first batch
+  line in the same step.
+- Every SKU field in RTO (accept form, batch lines, packaging log) now
+  suggests from the real product catalog and shows the matched product's
+  name, instead of a bare, unexplained SKU code.
+- RTO-returned stock that's logged as intact can now actually flow back
+  into sellable inventory: a disposition log entry gets a "add this qty
+  back to sellable stock" option (gated to batch lines QC marked intact),
+  which credits the SKU's `packed_stock` so Pack/Dispatch can use it again.
+  Before this, accepting or dispositioning an RTO case never touched real
+  stock — it was pure tracking/P&L.
+
 ## 1.5.1 — 2026-12-09
 
 - Fixed the bottom nav on phone: at 9 role-tabs (RTO added a 9th) it no

@@ -1,4 +1,4 @@
-import { listCases, createCase, type RtoStatus } from "@/lib/rto";
+import { listCases, createCase, addBatchLine, type RtoStatus } from "@/lib/rto";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
@@ -6,8 +6,9 @@ const STATUSES = new Set<RtoStatus>(["open", "in_progress", "closed"]);
 
 // GET  /api/rto?status=open — recent RTO cases.
 // POST /api/rto — { vendor?, invoiceNo?, dispatchDate?, cancelDate?, arrivalDate,
-//   reason?, forwardFreight?, returnFreight?, vendorRecovery?, owner? } — operator
-//   or admin accepts the case.
+//   reason?, forwardFreight?, returnFreight?, vendorRecovery?, owner?, sku?,
+//   batchNo?, qtyReturned? } — operator or admin accepts the case; when sku and
+//   batchNo are both given, its first batch line is created in the same step.
 export async function GET(req: Request) {
   return route(async () => {
     const status = new URL(req.url).searchParams.get("status");
@@ -38,7 +39,22 @@ export async function POST(req: Request) {
         owner: b.owner ?? null,
         acceptedBy: user.username,
       });
-      return ok({ case: rtoCase }, 201);
+
+      let batchLineWarning: string | null = null;
+      if (b.sku && b.batchNo) {
+        try {
+          await addBatchLine(rtoCase.case_code, {
+            sku: String(b.sku),
+            batchNo: String(b.batchNo),
+            qtyReturned: Number(b.qtyReturned) || 0,
+            condition: "intact",
+          });
+        } catch (e) {
+          batchLineWarning = e instanceof Error ? e.message : "Could not add the batch line";
+        }
+      }
+
+      return ok({ case: rtoCase, batchLineWarning }, 201);
     } catch (e) {
       return fail(e instanceof Error ? e.message : "Could not accept RTO case");
     }

@@ -7,6 +7,7 @@ import RtoCaseForm from "@/components/RtoCaseForm";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { can, getCurrentUser } from "@/lib/session";
 import { listCases, type RtoCase } from "@/lib/rto";
+import { getCatalog, type CatalogItem } from "@/lib/ratecard";
 
 export const dynamic = "force-dynamic";
 
@@ -53,7 +54,7 @@ export default async function RtoPage() {
       {canAccept && (
         <div className="mt-5">
           <Suspense fallback={<FormSkeleton />}>
-            <RtoCaseForm />
+            <RtoCaseFormWithCatalog />
           </Suspense>
         </div>
       )}
@@ -70,6 +71,11 @@ export default async function RtoPage() {
       </section>
     </AppShell>
   );
+}
+
+async function RtoCaseFormWithCatalog() {
+  const catalog = await safe(() => getCatalog(), [] as CatalogItem[]);
+  return <RtoCaseForm catalog={catalog} />;
 }
 
 async function RecentCases() {
