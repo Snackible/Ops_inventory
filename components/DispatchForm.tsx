@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "@phosphor-icons/react";
+import SearchableSelect from "./SearchableSelect";
 
 export interface HamperOption {
   hamper_code: string;
@@ -12,6 +13,13 @@ export interface HamperOption {
 export interface SkuOption {
   sku: string;
   remaining: number;
+}
+export interface DeliveryOrderOption {
+  ref: string;
+  client: string;
+  kind: string;
+  products: string;
+  status: string;
 }
 
 interface Carton {
@@ -35,13 +43,16 @@ const field = "field";
 export default function DispatchForm({
   hampers,
   skus,
+  orders,
 }: {
   hampers: HamperOption[];
   skus: SkuOption[];
+  orders: DeliveryOrderOption[];
 }) {
   const router = useRouter();
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [cartons, setCartons] = useState<Carton[]>([]);
+  const [orderRef, setOrderRef] = useState("");
   const [customerRef, setCustomerRef] = useState("");
   const [courier, setCourier] = useState("");
   const [trackingNo, setTrackingNo] = useState("");
@@ -58,6 +69,7 @@ export default function DispatchForm({
     try {
       const hamperCodes = hampers.filter((h) => chosen[h.hamper_code]).map((h) => h.hamper_code);
       const data = await post("/api/dispatch", {
+        orderRef: orderRef || null,
         customerRef: customerRef || null,
         courier: courier || null,
         trackingNo: trackingNo || null,
@@ -68,6 +80,7 @@ export default function DispatchForm({
       setCreated(data.dispatch.dispatch_code);
       setChosen({});
       setCartons([]);
+      setOrderRef("");
       setCustomerRef("");
       setCourier("");
       setTrackingNo("");
@@ -158,8 +171,33 @@ export default function DispatchForm({
         </button>
       </div>
 
+      {orders.length > 0 && (
+        <label className="flex flex-col gap-1">
+          <span className="field-label">B2B order (optional)</span>
+          <SearchableSelect
+            value={orderRef}
+            options={orders.map((o) => ({
+              value: o.ref,
+              label: `${o.ref} · ${o.client}${o.status ? ` · ${o.status}` : ""}`,
+              searchText: `${o.ref} ${o.client} ${o.products} ${o.kind}`,
+            }))}
+            extra={orderRef ? [{ value: "", label: "Clear selection" }] : []}
+            placeholder="Search Delivery Tracker order (ref, client or item)…"
+            onSelect={(v) => {
+              setOrderRef(v);
+              const picked = orders.find((o) => o.ref === v);
+              if (picked && !customerRef) setCustomerRef(picked.client);
+            }}
+          />
+          <span className="text-[11px] text-[var(--text-muted)]">
+            From the Delivery Tracker&apos;s order sheet, for reference only — this doesn&apos;t
+            update that order&apos;s status.
+          </span>
+        </label>
+      )}
+
       <div className="grid grid-cols-2 gap-3">
-        <input className={field} placeholder="Customer / order ref" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} />
+        <input className={field} placeholder="Customer ref" value={customerRef} onChange={(e) => setCustomerRef(e.target.value)} />
         <input className={field} placeholder="Courier" value={courier} onChange={(e) => setCourier(e.target.value)} />
         <input className={field} placeholder="Tracking no." value={trackingNo} onChange={(e) => setTrackingNo(e.target.value)} />
         <input className={field} placeholder="Invoice no." value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />

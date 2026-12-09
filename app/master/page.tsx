@@ -8,6 +8,11 @@ import { listFlavourCodes } from "@/lib/flavourCodes";
 import { getVendors, getVendorSyncState, isVendorsConfigured } from "@/lib/vendors";
 import { getCatalog, getHamperConfig, getRatecardSyncState, isRatecardConfigured } from "@/lib/ratecard";
 import { getPOCards, getPOCardSyncState, isPOCardConfigured } from "@/lib/poCards";
+import {
+  getDeliveryOrders,
+  getDeliveryOrdersSyncState,
+  isDeliveryOrdersConfigured,
+} from "@/lib/deliveryOrders";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +31,8 @@ export default async function MasterPage() {
       <h1 className="text-2xl font-semibold tracking-tight">Master data</h1>
       <p className="mt-1 text-sm text-[var(--text-muted)]">
         One source of truth upstream; a fast local mirror here. Flavour codes originate
-        in this app; vendors, the Ratecard and purchase orders are mirrored into the
-        database and refreshed in the background.
+        in this app; vendors, the Ratecard, purchase orders and B2B orders are mirrored
+        into the database and refreshed in the background.
       </p>
 
       <Suspense fallback={<div className="mt-5"><ListSkeleton rows={5} /></div>}>
@@ -38,17 +43,29 @@ export default async function MasterPage() {
 }
 
 async function MasterBody({ user }: { user: CurrentUser }) {
-  const [codes, vendors, catalog, hamper, vendorSync, ratecardSync, poCards, poSync] =
-    await Promise.all([
-      safe(() => listFlavourCodes(), []),
-      safe(() => getVendors(), []),
-      safe(() => getCatalog(), []),
-      safe(() => getHamperConfig(), { boxes: [], addOns: [] }),
-      safe(() => getVendorSyncState("vendors"), null),
-      safe(() => getRatecardSyncState("ratecard"), null),
-      safe(() => getPOCards(), []),
-      safe(() => getPOCardSyncState("pocards"), null),
-    ]);
+  const [
+    codes,
+    vendors,
+    catalog,
+    hamper,
+    vendorSync,
+    ratecardSync,
+    poCards,
+    poSync,
+    deliveryOrders,
+    deliveryOrdersSync,
+  ] = await Promise.all([
+    safe(() => listFlavourCodes(), []),
+    safe(() => getVendors(), []),
+    safe(() => getCatalog(), []),
+    safe(() => getHamperConfig(), { boxes: [], addOns: [] }),
+    safe(() => getVendorSyncState("vendors"), null),
+    safe(() => getRatecardSyncState("ratecard"), null),
+    safe(() => getPOCards(), []),
+    safe(() => getPOCardSyncState("pocards"), null),
+    safe(() => getDeliveryOrders(), []),
+    safe(() => getDeliveryOrdersSyncState("deliveryOrders"), null),
+  ]);
   const confirmed = codes.filter((c) => c.status === "confirmed").length;
   const suggested = codes.filter((c) => c.status === "suggested").length;
 
@@ -86,6 +103,12 @@ async function MasterBody({ user }: { user: CurrentUser }) {
       note: "Mirrored from the Snackible vendor sheet into the DB (SUP codes).",
       live: isVendorsConfigured,
     },
+    {
+      title: "B2B orders",
+      value: isDeliveryOrdersConfigured ? `${deliveryOrders.length} orders` : "not connected",
+      note: "Mirrored from the Delivery Tracker's order sheet, for Dispatch's order picker.",
+      live: isDeliveryOrdersConfigured,
+    },
   ];
 
   return (
@@ -118,25 +141,36 @@ async function MasterBody({ user }: { user: CurrentUser }) {
         })}
       </div>
 
-      {can(user, "admin") && (isVendorsConfigured || isRatecardConfigured || isPOCardConfigured) && (
-        <div className="mt-3 space-y-2">
-          {isVendorsConfigured && (
-            <SourceSync source="vendors" label="Vendors" unit="vendors" initial={vendorSync} />
-          )}
-          {isRatecardConfigured && (
-            <SourceSync source="ratecard" label="Ratecard" unit="catalog items" initial={ratecardSync} />
-          )}
-          {isPOCardConfigured && (
-            <SourceSync source="pocards" label="Purchase orders" unit="purchase orders" initial={poSync} />
-          )}
-        </div>
-      )}
+      {can(user, "admin") &&
+        (isVendorsConfigured || isRatecardConfigured || isPOCardConfigured || isDeliveryOrdersConfigured) && (
+          <div className="mt-3 space-y-2">
+            {isVendorsConfigured && (
+              <SourceSync source="vendors" label="Vendors" unit="vendors" initial={vendorSync} />
+            )}
+            {isRatecardConfigured && (
+              <SourceSync source="ratecard" label="Ratecard" unit="catalog items" initial={ratecardSync} />
+            )}
+            {isPOCardConfigured && (
+              <SourceSync source="pocards" label="Purchase orders" unit="purchase orders" initial={poSync} />
+            )}
+            {isDeliveryOrdersConfigured && (
+              <SourceSync
+                source="deliveryOrders"
+                label="B2B orders"
+                unit="orders"
+                initial={deliveryOrdersSync}
+              />
+            )}
+          </div>
+        )}
 
-      {(!isRatecardConfigured || !isVendorsConfigured) && (
+      {(!isRatecardConfigured || !isVendorsConfigured || !isDeliveryOrdersConfigured) && (
         <p className="mt-4 text-xs text-[var(--text-muted)]">
           &ldquo;setup&rdquo; sources need env vars (see <code>.env.example</code>):{" "}
           <code>RATECARD_BASE_URL</code> for the catalog and presets,{" "}
-          <code>VENDOR_SHEET_ID</code> + the Google service account for vendors.
+          <code>VENDOR_SHEET_ID</code> + the Google service account for vendors,{" "}
+          <code>DELIVERY_TRACKER_BASE_URL</code> + <code>DELIVERY_TRACKER_SERVICE_KEY</code> for
+          B2B orders.
         </p>
       )}
     </>

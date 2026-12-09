@@ -4,6 +4,18 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.4.4 — 2026-12-09
+
+- Dispatch opens to operators, not just admin (new "Dispatch" nav tab), so
+  logging what leaves the building no longer needs an admin on hand.
+- Dispatch can now tie a log to a real B2B order: a searchable picker (ref,
+  client or item) mirrors the Delivery Tracker's order sheet into the DB, the
+  same local-first pattern as vendors/Ratecard/PO cards. Read-only — logging a
+  dispatch here never writes back to that sheet. Needs the Delivery Tracker's
+  new `/api/service-orders` endpoint (that app's v1.4.1+) and matching
+  `DELIVERY_TRACKER_BASE_URL` / `DELIVERY_TRACKER_SERVICE_KEY` env vars; hidden
+  until both are set. Master data gets a fourth Resync source ("B2B orders").
+
 ## 1.4.3 — 2026-12-09
 
 - Fix: hamper box presets and add-ons showed up empty on Hampers/Master. The

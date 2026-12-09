@@ -54,6 +54,8 @@
   --c-green-soft: var(--ok-soft-bg);
   --c-amber: var(--warn);
   --c-amber-soft: var(--warn-soft-bg);
+  --c-indigo: #4a5fc1;
+  --c-indigo-soft: #e7eafb;
 
   --shadow-xs: 0 1px 2px rgb(90 64 24 / 0.06);
   --shadow-sm: 0 1px 2px rgb(90 64 24 / 0.05), 0 2px 6px rgb(90 64 24 / 0.05);
@@ -107,6 +109,8 @@
   --c-green-soft: var(--ok-soft-bg);
   --c-amber: var(--warn);
   --c-amber-soft: var(--warn-soft-bg);
+  --c-indigo: #8d9bed;
+  --c-indigo-soft: #1c2036;
 
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.30);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.30), 0 2px 6px rgb(0 0 0 / 0.28);

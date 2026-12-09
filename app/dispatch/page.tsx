@@ -2,9 +2,10 @@ import { Suspense } from "react";
 import AppShell from "@/components/AppShell";
 import DispatchForm from "@/components/DispatchForm";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
-import { getCurrentUser } from "@/lib/session";
+import { can, getCurrentUser } from "@/lib/session";
 import { getDispatchableHampers, listDispatches, type Dispatch } from "@/lib/dispatch";
 import { getPackedStockBySku } from "@/lib/packedStock";
+import { getDeliveryOrders } from "@/lib/deliveryOrders";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,11 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
 
 export default async function DispatchPage() {
   const user = await getCurrentUser();
-  if (user.role !== "admin") {
+  if (!can(user, "operator", "admin")) {
     return (
       <AppShell user={user}>
         <h1 className="text-2xl font-semibold tracking-tight">Dispatch</h1>
-        <p className="mt-2 text-sm text-[var(--text-muted)]">Admin only.</p>
+        <p className="mt-2 text-sm text-[var(--text-muted)]">Operator or admin only.</p>
       </AppShell>
     );
   }
@@ -56,11 +57,18 @@ export default async function DispatchPage() {
 }
 
 async function DispatchFormData() {
-  const [hampers, stock] = await Promise.all([
+  const [hampers, stock, orders] = await Promise.all([
     safe(() => getDispatchableHampers(), []),
     safe(() => getPackedStockBySku(), []),
+    safe(() => getDeliveryOrders(), []),
   ]);
-  return <DispatchForm hampers={hampers} skus={stock.filter((s) => s.remaining > 0)} />;
+  return (
+    <DispatchForm
+      hampers={hampers}
+      skus={stock.filter((s) => s.remaining > 0)}
+      orders={orders}
+    />
+  );
 }
 
 async function RecentDispatches() {

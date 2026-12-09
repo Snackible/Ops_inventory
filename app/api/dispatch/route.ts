@@ -4,7 +4,7 @@ import { ok, fail, route } from "@/lib/api";
 
 // GET  /api/dispatch — recent dispatches.
 // POST /api/dispatch — { customerRef?, orderRef?, courier?, trackingNo?, invoiceNo?,
-//   note?, hamperCodes?:[], cartons?:[{sku,qty}] }  — admin only.
+//   note?, hamperCodes?:[], cartons?:[{sku,qty}] }  — operator or admin.
 export async function GET() {
   return route(async () => {
     const dispatches = await listDispatches();
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   return route(async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
-    if (!can(user, "admin")) return fail("Admin only", 403);
+    if (!can(user, "operator", "admin")) return fail("Operator or admin only", 403);
     const b = await req.json().catch(() => null);
     if (!b) return fail("Invalid body");
     const hamperCodes = Array.isArray(b.hamperCodes) ? b.hamperCodes.map(String) : [];

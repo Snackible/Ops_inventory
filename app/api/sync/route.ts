@@ -4,10 +4,11 @@ import { getSyncState } from "@/lib/syncState";
 import { syncVendors, isVendorsConfigured } from "@/lib/vendors";
 import { syncRatecard, isRatecardConfigured } from "@/lib/ratecard";
 import { syncPOCards, isPOCardConfigured } from "@/lib/poCards";
+import { syncDeliveryOrders, isDeliveryOrdersConfigured } from "@/lib/deliveryOrders";
 
 export const dynamic = "force-dynamic";
 
-// One endpoint for every mirrored source (vendors, ratecard, pocards). GET reports
+// One endpoint for every mirrored source (vendors, ratecard, pocards, deliveryOrders). GET reports
 // when each was last refreshed (for the admin UI); POST { source } pulls that source
 // into its local mirror now — admin only, what an admin hits after changing an
 // upstream so the app reflects it without waiting for the stale-refresh window.
@@ -15,6 +16,7 @@ const SOURCES = {
   vendors: { sync: syncVendors, configured: () => isVendorsConfigured },
   ratecard: { sync: syncRatecard, configured: () => isRatecardConfigured },
   pocards: { sync: syncPOCards, configured: () => isPOCardConfigured },
+  deliveryOrders: { sync: syncDeliveryOrders, configured: () => isDeliveryOrdersConfigured },
 } as const;
 type SourceKey = keyof typeof SOURCES;
 

@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, Package, Cube, Gift, SealCheck, ClipboardText, ChartBar } from "@phosphor-icons/react";
+import { House, Package, Cube, Gift, SealCheck, ClipboardText, ChartBar, Truck } from "@phosphor-icons/react";
 import type { Role } from "@/lib/session";
 import type { Icon } from "@phosphor-icons/react";
 
@@ -19,6 +19,7 @@ const TABS: { href: string; label: string; Icon: Icon; roles: Role[]; hue: strin
   { href: "/pack", label: "Pack", Icon: Cube, roles: ["operator", "admin"], hue: "c-violet" },
   { href: "/hampers", label: "Hampers", Icon: Gift, roles: ["operator", "admin"], hue: "c-rose" },
   { href: "/qc", label: "QC", Icon: SealCheck, roles: ["qc", "admin"], hue: "c-green" },
+  { href: "/dispatch", label: "Dispatch", Icon: Truck, roles: ["operator", "admin"], hue: "c-indigo" },
   { href: "/admin", label: "Admin", Icon: ChartBar, roles: ["admin"], hue: "c-teal" },
 ];
 
