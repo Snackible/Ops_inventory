@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import { Gift } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
+import PageHeader from "@/components/PageHeader";
 import HamperForm from "@/components/HamperForm";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser } from "@/lib/session";
@@ -28,11 +30,12 @@ export default async function HampersPage() {
 
   return (
     <AppShell user={user}>
-      <h1 className="text-2xl font-semibold tracking-tight">Hampers</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Build a batch of identical hampers from a box preset. Oldest cartons are
-        used first; the batch then goes to QC.
-      </p>
+      <PageHeader
+        title="Hampers"
+        description="Build a batch of identical hampers from a box preset. Oldest cartons are used first; the batch then goes to QC."
+        tone="rose"
+        Icon={Gift}
+      />
 
       <div className="mt-5">
         <Suspense fallback={<FormSkeleton />}>
@@ -76,8 +79,11 @@ async function RecentHampers() {
   return (
     <ul className="space-y-1.5">
       {hampers.map((h) => (
-        <li key={h.hamper_code} className="card flex items-center justify-between px-3 py-2 text-sm">
-          <span className="min-w-0">
+        <li key={h.hamper_code} className="card flex items-center gap-2.5 px-3 py-2 text-sm">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--c-rose-soft)] text-[var(--c-rose)]">
+            <Gift size={14} weight="duotone" />
+          </span>
+          <span className="min-w-0 flex-1">
             <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{h.hamper_code}</span>
             <span className="ml-2 text-[var(--text-secondary)]">
               {h.quantity} × {h.box_name}

@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { Package } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
+import PageHeader from "@/components/PageHeader";
 import InwardForm from "@/components/InwardForm";
 import RecentLots from "@/components/RecentLots";
 import { FormSkeleton, ListSkeleton, BannerSkeleton } from "@/components/Skeletons";
@@ -28,11 +30,12 @@ export default async function InwardPage() {
 
   return (
     <AppShell user={user}>
-      <h1 className="text-2xl font-semibold tracking-tight">Inward</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Register a bulk lot. It gets a batch code and waits for the admin check
-        before it can be packed.
-      </p>
+      <PageHeader
+        title="Inward"
+        description="Register a bulk lot. It gets a batch code and waits for the admin check before it can be packed."
+        tone="blue"
+        Icon={Package}
+      />
 
       {can(user, "admin", "qc") && (
         <div className="mt-4">

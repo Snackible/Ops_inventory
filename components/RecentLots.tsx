@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { QrCode, X } from "@phosphor-icons/react";
+import { Package, QrCode, X } from "@phosphor-icons/react";
 import type { Batch } from "@/lib/batches";
+import { toneSoftBg } from "@/lib/tone";
 
 // Recent lots list on the Inward page. Admins can delete an accepted lot to
 // undo a mis-entry - the API refuses once anything's been packed from it.
@@ -56,8 +57,11 @@ export default function RecentLots({
       )}
       <ul className="space-y-1.5">
         {batches.map((b) => (
-          <li key={b.batch_code} className="card flex items-center justify-between px-3 py-2 text-sm">
-            <span className="min-w-0">
+          <li key={b.batch_code} className="card flex items-center gap-2.5 px-3 py-2 text-sm">
+            <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] ${toneSoftBg.blue}`}>
+              <Package size={14} weight="duotone" />
+            </span>
+            <span className="min-w-0 flex-1">
               <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{b.batch_code}</span>
               <span className="ml-2 text-[var(--text-secondary)]">{b.product_name}</span>
             </span>

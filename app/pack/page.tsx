@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import { Cube } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
+import PageHeader from "@/components/PageHeader";
 import PackForm from "@/components/PackForm";
 import PackReturns from "@/components/PackReturns";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
@@ -24,11 +26,12 @@ export default async function PackPage() {
 
   return (
     <AppShell user={user}>
-      <h1 className="text-2xl font-semibold tracking-tight">Packing</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Two steps: check bulk out of an accepted batch (oldest stock first), then
-        return the leftover once it&apos;s packed.
-      </p>
+      <PageHeader
+        title="Packing"
+        description="Two steps: check bulk out of an accepted batch (oldest stock first), then return the leftover once it's packed."
+        tone="violet"
+        Icon={Cube}
+      />
 
       <div className="mt-5">
         <Suspense fallback={<FormSkeleton />}>
@@ -111,8 +114,11 @@ async function RecentRuns() {
   return (
     <ul className="space-y-1.5">
       {runs.map((r) => (
-        <li key={r.run_code} className="card flex items-center justify-between px-3 py-2 text-sm">
-          <span className="min-w-0">
+        <li key={r.run_code} className="card flex items-center gap-2.5 px-3 py-2 text-sm">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--c-violet-soft)] text-[var(--c-violet)]">
+            <Cube size={14} weight="duotone" />
+          </span>
+          <span className="min-w-0 flex-1">
             <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{r.run_code}</span>
             <span className="ml-2 text-[var(--text-secondary)]">
               {r.bags_filled} × {Math.round(Number(r.pack_size_g))} g

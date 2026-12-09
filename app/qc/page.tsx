@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import { SealCheck } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
+import PageHeader from "@/components/PageHeader";
 import QcQueue from "@/components/QcQueue";
 import { ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser } from "@/lib/session";
@@ -20,11 +22,12 @@ export default async function QcPage() {
 
   return (
     <AppShell user={user}>
-      <h1 className="text-2xl font-semibold tracking-tight">QC queue</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Check a sample from each batch, confirm the contents match, then approve or
-        reject back to the packer.
-      </p>
+      <PageHeader
+        title="QC queue"
+        description="Check a sample from each batch, confirm the contents match, then approve or reject back to the packer."
+        tone="ok"
+        Icon={SealCheck}
+      />
       <div className="mt-5">
         <Suspense fallback={<ListSkeleton rows={4} />}>
           <QcQueueData />

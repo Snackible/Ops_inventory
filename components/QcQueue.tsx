@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Gift } from "@phosphor-icons/react";
 import type { Hamper } from "@/lib/hampers";
 
 async function post(url: string, body: unknown) {
@@ -62,8 +63,13 @@ export default function QcQueue({ hampers }: { hampers: Hamper[] }) {
         const s = get(h.hamper_code);
         return (
           <div key={h.hamper_code} className="card p-4">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-sm font-semibold text-[var(--accent-soft-fg)]">{h.hamper_code}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--c-rose-soft)] text-[var(--c-rose)]">
+                  <Gift size={14} weight="duotone" />
+                </span>
+                <span className="font-mono text-sm font-semibold text-[var(--accent-soft-fg)]">{h.hamper_code}</span>
+              </span>
               <span className="text-xs text-[var(--text-muted)]">
                 {h.quantity} × {h.box_name}
                 {h.over_limit && " · over limit"}

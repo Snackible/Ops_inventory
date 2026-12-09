@@ -4,6 +4,15 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.4.6 — 2026-12-09
+
+- Every work page (Inward, Checks, Pack, Hampers, QC, Dispatch, Master) now
+  gets a colour-coded icon chip in its header and its recent-item list rows,
+  matching the hue its tab already uses in the bottom nav — the admin
+  dashboard's visual language, brought to the rest of the app. Shared the tone
+  map (`lib/tone.ts`) and a `PageHeader` component instead of duplicating it
+  per page.
+
 ## 1.4.5 — 2026-12-09
 
 - Dispatch now carries a channel (B2B, Ecom, GT/MT, Other), since not every

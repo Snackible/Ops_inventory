@@ -1,5 +1,7 @@
 import { Suspense } from "react";
+import { Truck } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
+import PageHeader from "@/components/PageHeader";
 import DispatchForm from "@/components/DispatchForm";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { can, getCurrentUser } from "@/lib/session";
@@ -30,11 +32,12 @@ export default async function DispatchPage() {
 
   return (
     <AppShell user={user}>
-      <h1 className="text-2xl font-semibold tracking-tight">Dispatch</h1>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">
-        Log QC-approved hampers and loose cartons leaving the building. Cartons come
-        off packed stock.
-      </p>
+      <PageHeader
+        title="Dispatch"
+        description="Log QC-approved hampers and loose cartons leaving the building. Cartons come off packed stock."
+        tone="indigo"
+        Icon={Truck}
+      />
 
       <div className="mt-5">
         <Suspense fallback={<FormSkeleton />}>
@@ -79,8 +82,11 @@ async function RecentDispatches() {
   return (
     <ul className="space-y-1.5">
       {dispatches.map((d) => (
-        <li key={d.dispatch_code} className="card flex items-center justify-between px-3 py-2 text-sm">
-          <span className="min-w-0">
+        <li key={d.dispatch_code} className="card flex items-center gap-2.5 px-3 py-2 text-sm">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--c-indigo-soft)] text-[var(--c-indigo)]">
+            <Truck size={14} weight="duotone" />
+          </span>
+          <span className="min-w-0 flex-1">
             <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{d.dispatch_code}</span>
             <span className="ml-2 text-[10px] font-semibold uppercase text-[var(--text-muted)]">{d.channel}</span>
             {d.customer_ref && <span className="ml-2 text-[var(--text-secondary)]">{d.customer_ref}</span>}
