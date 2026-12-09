@@ -5,12 +5,11 @@ import AppShell from "@/components/AppShell";
 import PageHeader from "@/components/PageHeader";
 import InwardForm from "@/components/InwardForm";
 import RecentLots from "@/components/RecentLots";
-import OverviewPanel from "@/components/OverviewPanel";
 import { FormSkeleton, ListSkeleton, BannerSkeleton } from "@/components/Skeletons";
 import { getCurrentUser, can } from "@/lib/session";
 import { listFlavourCodes } from "@/lib/flavourCodes";
 import { getVendors } from "@/lib/vendors";
-import { listBatches, getInwardDaily, type Batch } from "@/lib/batches";
+import { listBatches, type Batch } from "@/lib/batches";
 import { getPOCards, isPOCardConfigured } from "@/lib/poCards";
 
 export const dynamic = "force-dynamic";
@@ -45,12 +44,6 @@ export default async function InwardPage() {
           </Suspense>
         </div>
       )}
-
-      <div className="mt-5">
-        <Suspense fallback={<div className="skeleton h-56 rounded-[14px]" />}>
-          <InwardOverview />
-        </Suspense>
-      </div>
 
       <div className="mt-5">
         <Suspense fallback={<FormSkeleton />}>
@@ -92,29 +85,6 @@ async function PendingChecksLink() {
         →
       </span>
     </Link>
-  );
-}
-
-async function InwardOverview() {
-  const daily = await safe(() => getInwardDaily(14), []);
-  const last7 = daily.slice(-7);
-  const kg7 = last7.reduce((s, d) => s + d.kg, 0);
-  const lots7 = last7.reduce((s, d) => s + d.lots, 0);
-  const accepted7 = last7.reduce((s, d) => s + d.accepted, 0);
-
-  return (
-    <OverviewPanel
-      iconName="Package"
-      tone="blue"
-      title="Inflow"
-      subtitle="Last 7 days"
-      hero={{ label: "Kg received", value: kg7, decimals: 1, unit: `${lots7} lots registered` }}
-      stats={[{ label: "Accepted", value: accepted7, tone: "ok" }]}
-      series={daily.map((d) => ({ day: d.day, value: d.kg }))}
-      seriesLabel="Kg received per day"
-      seriesTotal={`${daily.reduce((s, d) => s + d.kg, 0).toFixed(0)} kg over 14 days`}
-      emptyLabel="No inward activity in the last 14 days."
-    />
   );
 }
 

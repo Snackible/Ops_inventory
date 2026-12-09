@@ -4,6 +4,30 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.5.0 — 2026-12-09
+
+- Added RTO (Return to Origin): a new module (M9) for a vendor/distributor
+  truck return or a bounced-back dispatch. Operators accept a case
+  (`/rto`), then add its batch lines, disposition log (resold / repacked /
+  clearance / staff sale / donated / sampled / disposed) and packaging log
+  from the case's own page (`/rto/:code`) — ported from the standalone
+  "ops-reject-returns-tracker" spreadsheet (Return_Cases / Batch_Lines /
+  Disposition_Log / Packaging_Log / Case_PnL), with the case P&L (net loss,
+  recovery %, pending stock) computed in `lib/rto.ts` instead of spreadsheet
+  formulas. Left out of the port: the spreadsheet's "suggested action"
+  auto-scoring and its per-channel handling-cost defaults — both need a
+  priced product master (selling price, shelf life %, handling rate per
+  channel) this app doesn't mirror; QC picks the channel/decision directly
+  instead of trusting an invented number. Admin sees RTO cases, net loss and
+  pending units on the dashboard (both Overview and Classic layouts).
+- Reverted the previous version's `OverviewPanel` rollout off every
+  non-admin page. 1.4.7 said operators would get the same bold
+  hero-stat-plus-trend-chart device on their own pages — on review, that's
+  now Admin-only (with the Admin dashboard's own Overview/Classic toggle
+  unaffected): Inward, Pack, Hampers, QC and Dispatch are back to their
+  plain form-and-recent-list layout, and the per-module `get*Daily` queries
+  that only fed those panels were removed.
+
 ## 1.4.7 — 2026-12-09
 
 - Real dark mode: the `.dark` palette already existed in `globals.css` but had

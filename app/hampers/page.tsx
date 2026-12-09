@@ -3,12 +3,11 @@ import { Gift } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
 import PageHeader from "@/components/PageHeader";
 import HamperForm from "@/components/HamperForm";
-import OverviewPanel from "@/components/OverviewPanel";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser } from "@/lib/session";
 import { getHamperConfig } from "@/lib/ratecard";
 import { getPackedStockBySku } from "@/lib/packedStock";
-import { listHampers, getHamperDaily, type Hamper } from "@/lib/hampers";
+import { listHampers, type Hamper } from "@/lib/hampers";
 
 export const dynamic = "force-dynamic";
 
@@ -39,12 +38,6 @@ export default async function HampersPage() {
       />
 
       <div className="mt-5">
-        <Suspense fallback={<div className="skeleton h-56 rounded-[14px]" />}>
-          <HamperOverview />
-        </Suspense>
-      </div>
-
-      <div className="mt-5">
         <Suspense fallback={<FormSkeleton />}>
           <HamperFormData />
         </Suspense>
@@ -61,29 +54,6 @@ export default async function HampersPage() {
         </div>
       </section>
     </AppShell>
-  );
-}
-
-async function HamperOverview() {
-  const daily = await safe(() => getHamperDaily(14), []);
-  const last7 = daily.slice(-7);
-  const submitted7 = last7.reduce((s, d) => s + d.submitted, 0);
-  const approved7 = last7.reduce((s, d) => s + d.approved, 0);
-  const rejected7 = last7.reduce((s, d) => s + d.rejected, 0);
-
-  return (
-    <OverviewPanel
-      iconName="Gift"
-      tone="rose"
-      title="Hampers"
-      subtitle="Last 7 days"
-      hero={{ label: "Submitted", value: submitted7, unit: `${approved7} approved · ${rejected7} rejected` }}
-      stats={[{ label: "Approved", value: approved7, tone: "ok" }]}
-      series={daily.map((d) => ({ day: d.day, value: d.submitted }))}
-      seriesLabel="Hampers submitted per day"
-      seriesTotal={`${daily.reduce((s, d) => s + d.submitted, 0).toLocaleString()} over 14 days`}
-      emptyLabel="No hampers submitted in the last 14 days."
-    />
   );
 }
 

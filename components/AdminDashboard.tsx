@@ -17,6 +17,7 @@ import {
   ChartLine,
   PencilSimple,
   ArrowRight,
+  ArrowUUpLeft,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import type {
@@ -46,6 +47,10 @@ interface Props {
   wastage: WastageSummary | null;
   live: { byItem: LiveInventoryItemRow[]; bySku: PackedStockRow[] };
   series: DailySeriesPoint[];
+}
+
+function money(n: number): string {
+  return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 }
 
 function Stat({
@@ -323,6 +328,12 @@ export default function AdminDashboard({
                       unit: "logged",
                       tone: "teal",
                     },
+                    {
+                      label: "RTO cases",
+                      value: summary.rto.cases,
+                      unit: `${money(summary.rto.netLoss)} net loss`,
+                      tone: summary.rto.netLoss > 0 ? "warn" : "ok",
+                    },
                   ]}
                   series={series.map((p) => ({ day: p.day, value: p.kgReceived }))}
                   seriesLabel="Kg received per day"
@@ -387,6 +398,14 @@ export default function AdminDashboard({
                     Icon={Truck}
                     tone="teal"
                     delay={310}
+                  />
+                  <Stat
+                    label="RTO cases"
+                    value={summary.rto.cases}
+                    unit={`${money(summary.rto.netLoss)} net loss · ${summary.rto.pendingUnits} pending`}
+                    Icon={ArrowUUpLeft}
+                    tone={summary.rto.netLoss > 0 ? "warn" : "ok"}
+                    delay={360}
                   />
                 </div>
               )}

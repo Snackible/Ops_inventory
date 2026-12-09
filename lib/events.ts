@@ -32,6 +32,8 @@ export const EVENT_TYPES = {
   QC_APPROVED: "qc.approved",
   QC_REJECTED: "qc.rejected",
   DISPATCH_LOGGED: "dispatch.logged",
+  RTO_ACCEPTED: "rto.accepted",
+  RTO_CLOSED: "rto.closed",
 } as const;
 
 export type KnownEventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];

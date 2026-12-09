@@ -1,0 +1,145 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+async function post(url: string, body: unknown) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Failed (${res.status})`);
+  return json.data;
+}
+
+const field = "field";
+
+function todayStr() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// Accept a truck return or a bounced-back dispatch as a new RTO case — the
+// Return_Cases step of the ported spreadsheet. Batch lines, disposition and
+// packaging are added from the case's own detail page once it exists.
+export default function RtoCaseForm() {
+  const router = useRouter();
+  const [vendor, setVendor] = useState("");
+  const [invoiceNo, setInvoiceNo] = useState("");
+  const [dispatchDate, setDispatchDate] = useState("");
+  const [cancelDate, setCancelDate] = useState("");
+  const [arrivalDate, setArrivalDate] = useState(todayStr());
+  const [reason, setReason] = useState("");
+  const [forwardFreight, setForwardFreight] = useState("");
+  const [returnFreight, setReturnFreight] = useState("");
+  const [owner, setOwner] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setCreated(null);
+    try {
+      const data = await post("/api/rto", {
+        vendor: vendor || null,
+        invoiceNo: invoiceNo || null,
+        dispatchDate: dispatchDate || null,
+        cancelDate: cancelDate || null,
+        arrivalDate,
+        reason: reason || null,
+        forwardFreight: forwardFreight ? Number(forwardFreight) : 0,
+        returnFreight: returnFreight ? Number(returnFreight) : 0,
+        owner: owner || null,
+      });
+      setCreated(data.case.case_code);
+      setVendor("");
+      setInvoiceNo("");
+      setDispatchDate("");
+      setCancelDate("");
+      setArrivalDate(todayStr());
+      setReason("");
+      setForwardFreight("");
+      setReturnFreight("");
+      setOwner("");
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="card space-y-3 p-4">
+      {error && (
+        <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
+          {error}
+        </div>
+      )}
+      {created && (
+        <div className="rounded-lg border border-[var(--ok)] bg-[var(--ok-soft-bg)] px-3 py-2 text-sm text-[var(--ok)]">
+          Accepted <span className="font-mono font-semibold">{created}</span>. Add its batch lines from the case page.
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Vendor / source</span>
+          <input className={field} value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Who shipped it" />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Invoice no.</span>
+          <input className={field} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} />
+        </label>
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Dispatch date</span>
+          <input className={field} type="date" value={dispatchDate} onChange={(e) => setDispatchDate(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Cancel date</span>
+          <input className={field} type="date" value={cancelDate} onChange={(e) => setCancelDate(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Arrival date</span>
+          <input className={field} type="date" value={arrivalDate} onChange={(e) => setArrivalDate(e.target.value)} required />
+        </label>
+      </div>
+
+      <label className="flex flex-col gap-1">
+        <span className="field-label">Reason</span>
+        <input
+          className={field}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="e.g. Delivery slot missed, transit damage…"
+        />
+      </label>
+
+      <div className="grid grid-cols-3 gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Forward freight</span>
+          <input className={field} type="number" min="0" step="0.01" value={forwardFreight} onChange={(e) => setForwardFreight(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Return freight</span>
+          <input className={field} type="number" min="0" step="0.01" value={returnFreight} onChange={(e) => setReturnFreight(e.target.value)} />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="field-label">Owner</span>
+          <input className={field} value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Who's handling this case" />
+        </label>
+      </div>
+
+      <button type="submit" disabled={busy} className="btn btn-primary w-full px-4 py-2.5">
+        {busy ? "Accepting…" : "Accept RTO case"}
+      </button>
+    </form>
+  );
+}

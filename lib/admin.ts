@@ -1,4 +1,5 @@
 import { getDb } from "./db";
+import { getRtoSummary, type RtoSummary } from "./rto";
 
 // M8 Admin views: read-only reporting over every module's tables. As the
 // reporting module it is allowed to read other modules' tables directly (PLAN.md
@@ -216,13 +217,14 @@ export interface AnalyticsSummary {
   packing: { runs: number; bagsFilled: number; lossFlagged: number; avgLossPct: number };
   hampers: { submitted: number; approved: number; rejected: number; qcPassRate: number | null };
   dispatch: { count: number };
+  rto: RtoSummary;
 }
 
 export async function getAnalytics(from: string, to: string): Promise<AnalyticsSummary> {
   const sql = getDb();
   const toTs = `${to}T23:59:59.999`;
 
-  const [registeredRows, decidedRows, packingRows, hamperRows, qcRows, dispatchRows] = await Promise.all([
+  const [registeredRows, decidedRows, packingRows, hamperRows, qcRows, dispatchRows, rto] = await Promise.all([
     sql`
       select count(*)::int as n, coalesce(sum(quantity_kg), 0)::float8 as kg
       from batches
@@ -257,6 +259,7 @@ export async function getAnalytics(from: string, to: string): Promise<AnalyticsS
       from dispatches
       where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
     `,
+    getRtoSummary(from, to),
   ]) as [
     { n: number; kg: number }[],
     { status: string; n: number }[],
@@ -264,6 +267,7 @@ export async function getAnalytics(from: string, to: string): Promise<AnalyticsS
     { n: number }[],
     { decision: string; n: number }[],
     { n: number }[],
+    RtoSummary,
   ];
 
   const decided = Object.fromEntries(decidedRows.map((r) => [r.status, r.n]));
@@ -292,6 +296,7 @@ export async function getAnalytics(from: string, to: string): Promise<AnalyticsS
       qcPassRate: approved + rejected > 0 ? (approved / (approved + rejected)) * 100 : null,
     },
     dispatch: { count: dispatchRows[0]?.n ?? 0 },
+    rto,
   };
 }
 

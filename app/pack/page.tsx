@@ -4,11 +4,10 @@ import AppShell from "@/components/AppShell";
 import PageHeader from "@/components/PageHeader";
 import PackForm from "@/components/PackForm";
 import PackReturns from "@/components/PackReturns";
-import OverviewPanel from "@/components/OverviewPanel";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser } from "@/lib/session";
 import { getOpenBatches } from "@/lib/batches";
-import { listPackingRuns, listCheckedOutRuns, getPackingDaily, type PackingRun } from "@/lib/packing";
+import { listPackingRuns, listCheckedOutRuns, type PackingRun } from "@/lib/packing";
 import { listFlavourCodes } from "@/lib/flavourCodes";
 import { presetsFor } from "@/lib/packSizePresets";
 
@@ -35,12 +34,6 @@ export default async function PackPage() {
       />
 
       <div className="mt-5">
-        <Suspense fallback={<div className="skeleton h-56 rounded-[14px]" />}>
-          <PackOverview />
-        </Suspense>
-      </div>
-
-      <div className="mt-5">
         <Suspense fallback={<FormSkeleton />}>
           <PackWorkArea />
         </Suspense>
@@ -57,39 +50,6 @@ export default async function PackPage() {
         </div>
       </section>
     </AppShell>
-  );
-}
-
-async function PackOverview() {
-  const daily = await safe(() => getPackingDaily(14), []);
-  const last7 = daily.slice(-7);
-  const bags7 = last7.reduce((s, d) => s + d.bags, 0);
-  const runs7 = last7.reduce((s, d) => s + d.runs, 0);
-  const lossKg7 = last7.reduce((s, d) => s + d.lossKg, 0);
-  const consumedKg7 = last7.reduce((s, d) => s + d.consumedKg, 0);
-  const avgLoss7 = consumedKg7 > 0 ? (lossKg7 / consumedKg7) * 100 : 0;
-
-  return (
-    <OverviewPanel
-      iconName="Cube"
-      tone="violet"
-      title="Output"
-      subtitle="Last 7 days"
-      hero={{ label: "Bags filled", value: bags7, unit: `${runs7} runs completed` }}
-      stats={[
-        {
-          label: "Avg loss",
-          value: avgLoss7,
-          decimals: 1,
-          suffix: "%",
-          tone: avgLoss7 >= 1 ? "warn" : "ok",
-        },
-      ]}
-      series={daily.map((d) => ({ day: d.day, value: d.bags }))}
-      seriesLabel="Bags filled per day"
-      seriesTotal={`${daily.reduce((s, d) => s + d.bags, 0).toLocaleString()} bags over 14 days`}
-      emptyLabel="No completed runs in the last 14 days."
-    />
   );
 }
 

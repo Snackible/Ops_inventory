@@ -60,48 +60,6 @@ export async function listDispatches(limit = 50): Promise<Dispatch[]> {
   `) as Dispatch[];
 }
 
-export interface DispatchDailyPoint {
-  day: string;
-  count: number;
-}
-
-// Powers the Dispatch page's Overview panel: a 14-day daily series plus the
-// last-7-days channel split (channels added in a prior session's work).
-export async function getDispatchDaily(days = 14): Promise<DispatchDailyPoint[]> {
-  const sql = getDb();
-  const span = Math.min(Math.max(days, 1), 60);
-  const since = `${span} days`;
-  const rows = (await sql`
-    select to_char(created_at::date, 'YYYY-MM-DD') as day, count(*)::int as n
-    from dispatches
-    where created_at >= current_date - ${since}::interval
-    group by day
-  `) as { day: string; n: number }[];
-
-  const map = new Map(rows.map((r) => [r.day, r.n]));
-  const out: DispatchDailyPoint[] = [];
-  const d = new Date();
-  d.setDate(d.getDate() - (span - 1));
-  for (let i = 0; i < span; i++) {
-    const day = d.toISOString().slice(0, 10);
-    out.push({ day, count: map.get(day) ?? 0 });
-    d.setDate(d.getDate() + 1);
-  }
-  return out;
-}
-
-export async function getDispatchChannelCounts(days = 7): Promise<{ channel: DispatchChannel; n: number }[]> {
-  const sql = getDb();
-  const span = Math.min(Math.max(days, 1), 60);
-  const since = `${span} days`;
-  return (await sql`
-    select channel, count(*)::int as n
-    from dispatches
-    where created_at >= current_date - ${since}::interval
-    group by channel
-  `) as { channel: DispatchChannel; n: number }[];
-}
-
 export interface DispatchLineRow {
   id: number;
   kind: string;

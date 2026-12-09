@@ -147,15 +147,16 @@ export default function OverviewPanel({
   subtitle: string;
   hero: { label: string; value: number; decimals?: number; unit?: string };
   stats: OverviewStat[];
-  series: OverviewPoint[];
-  seriesLabel: string;
+  // The trend chart is opt-in: admin-only analysis, not every module page.
+  series?: OverviewPoint[];
+  seriesLabel?: string;
   seriesTotal?: string;
-  emptyLabel: string;
+  emptyLabel?: string;
   delay?: number;
 }) {
   const gradientId = useId();
   const IconCmp = ICONS[iconName];
-  const withData = series.some((p) => p.value > 0);
+  const withData = (series ?? []).some((p) => p.value > 0);
 
   return (
     <section className="card reveal overflow-hidden" style={{ animationDelay: `${delay}ms` }}>
@@ -184,17 +185,19 @@ export default function OverviewPanel({
         </div>
       </div>
 
-      <div className="border-t border-[var(--panel-border)] p-4">
-        <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-          <span>{seriesLabel}</span>
-          {seriesTotal && <span>{seriesTotal}</span>}
+      {series && (
+        <div className="border-t border-[var(--panel-border)] p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>{seriesLabel}</span>
+            {seriesTotal && <span>{seriesTotal}</span>}
+          </div>
+          {withData ? (
+            <TrendChart points={series} tone={tone} gradientId={gradientId} />
+          ) : (
+            <p className="mt-3 text-sm text-[var(--text-muted)]">{emptyLabel}</p>
+          )}
         </div>
-        {withData ? (
-          <TrendChart points={series} tone={tone} gradientId={gradientId} />
-        ) : (
-          <p className="mt-3 text-sm text-[var(--text-muted)]">{emptyLabel}</p>
-        )}
-      </div>
+      )}
     </section>
   );
 }
