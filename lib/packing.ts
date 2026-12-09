@@ -438,6 +438,50 @@ export async function listPackingRuns(opts?: { status?: PackingRunStatus; limit?
   `) as PackingRun[];
 }
 
+export interface PackingDailyPoint {
+  day: string;
+  bags: number;
+  runs: number;
+  lossKg: number;
+  consumedKg: number;
+}
+
+// Powers the Pack page's Overview panel: a 14-day daily series of completed
+// runs, the same device as the admin dashboard's trend chart.
+export async function getPackingDaily(days = 14): Promise<PackingDailyPoint[]> {
+  const sql = getDb();
+  const span = Math.min(Math.max(days, 1), 60);
+  const since = `${span} days`;
+  const rows = (await sql`
+    select to_char(returned_at::date, 'YYYY-MM-DD') as day,
+           coalesce(sum(bags_filled), 0)::int as bags,
+           count(*)::int as runs,
+           coalesce(sum(loss_kg), 0)::float8 as loss_kg,
+           coalesce(sum(consumed_kg), 0)::float8 as consumed_kg
+    from packing_runs
+    where status = 'completed' and returned_at >= current_date - ${since}::interval
+    group by day
+  `) as { day: string; bags: number; runs: number; loss_kg: number; consumed_kg: number }[];
+
+  const map = new Map(rows.map((r) => [r.day, r]));
+  const out: PackingDailyPoint[] = [];
+  const d = new Date();
+  d.setDate(d.getDate() - (span - 1));
+  for (let i = 0; i < span; i++) {
+    const day = d.toISOString().slice(0, 10);
+    const r = map.get(day);
+    out.push({
+      day,
+      bags: r?.bags ?? 0,
+      runs: r?.runs ?? 0,
+      lossKg: r?.loss_kg ?? 0,
+      consumedKg: r?.consumed_kg ?? 0,
+    });
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
 /** Checked-out runs with their sources, oldest first — what the Pack page's
  *  "awaiting return" list shows. */
 export async function listCheckedOutRuns(): Promise<(PackingRun & { sources: PackingRunSource[] })[]> {

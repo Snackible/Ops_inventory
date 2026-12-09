@@ -24,9 +24,9 @@ export const viewport: Viewport = {
 
 const themeInitScript = `
 try {
-  if (localStorage.getItem('theme') === 'dark') {
-    document.documentElement.classList.add('dark');
-  }
+  var saved = localStorage.getItem('theme');
+  var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  if (dark) document.documentElement.classList.add('dark');
 } catch (e) {}
 `;
 

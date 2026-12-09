@@ -6,6 +6,7 @@ import {
   getAnalytics,
   getAnalyticsByItem,
   getAnalyticsByVendor,
+  getDailySeries,
   getLiveInventory,
   getWastageAnalysis,
   type AnalyticsSummary,
@@ -62,14 +63,16 @@ async function DashboardData({ from, to }: { from: string; to: string }) {
   let byVendor: Awaited<ReturnType<typeof getAnalyticsByVendor>> = [];
   let live: Awaited<ReturnType<typeof getLiveInventory>> = { byItem: [], bySku: [] };
   let wastage: WastageSummary | null = null;
+  let series: Awaited<ReturnType<typeof getDailySeries>> = [];
   let dbReady = true;
   try {
-    [summary, byItem, byVendor, live, wastage] = await Promise.all([
+    [summary, byItem, byVendor, live, wastage, series] = await Promise.all([
       getAnalytics(from, to),
       getAnalyticsByItem(from, to),
       getAnalyticsByVendor(from, to),
       getLiveInventory(),
       getWastageAnalysis(from, to),
+      getDailySeries(from, to),
     ]);
   } catch {
     dbReady = false;
@@ -85,6 +88,7 @@ async function DashboardData({ from, to }: { from: string; to: string }) {
       byVendor={byVendor}
       wastage={wastage}
       live={live}
+      series={series}
     />
   );
 }

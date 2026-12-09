@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Package,
@@ -26,8 +26,11 @@ import type {
   WastageSummary,
   LiveInventoryItemRow,
   PackedStockRow,
+  DailySeriesPoint,
 } from "@/lib/admin";
 import { toneBar, toneSoftBg, toneText, type Tone } from "@/lib/tone";
+import { useCountUp } from "@/lib/useCountUp";
+import OverviewPanel from "./OverviewPanel";
 
 // The admin dashboard, rendered client-side so the numbers count up and the
 // cards settle in on load. All data is fetched on the server (admin/page.tsx)
@@ -42,48 +45,7 @@ interface Props {
   byVendor: VendorBreakdownRow[];
   wastage: WastageSummary | null;
   live: { byItem: LiveInventoryItemRow[]; bySku: PackedStockRow[] };
-}
-
-const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
-function usePrefersReducedMotion() {
-  // useSyncExternalStore keeps this out of an effect (lint: no setState in effect)
-  // and gives a stable server snapshot of `false`.
-  return useSyncExternalStore(
-    (onChange) => {
-      const mq = window.matchMedia(REDUCED_QUERY);
-      mq.addEventListener("change", onChange);
-      return () => mq.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(REDUCED_QUERY).matches,
-    () => false,
-  );
-}
-
-function useCountUp(target: number, decimals = 0, duration = 850) {
-  const [val, setVal] = useState(0);
-  const reduced = usePrefersReducedMotion();
-  const ref = useRef(0);
-  useEffect(() => {
-    // Always drive through rAF so the only setState happens inside the frame
-    // callback, never synchronously in the effect body. Reduced motion just
-    // collapses the duration, so the first frame lands on the target.
-    const dur = reduced ? 0 : duration;
-    const start = performance.now();
-    const from = ref.current;
-    let raf = 0;
-    const tick = (now: number) => {
-      const t = dur <= 0 ? 1 : Math.min((now - start) / dur, 1);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const next = from + (target - from) * eased;
-      setVal(next);
-      ref.current = next;
-      if (t < 1) raf = requestAnimationFrame(tick);
-      else ref.current = target;
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, duration, reduced]);
-  return decimals > 0 ? val.toFixed(decimals) : Math.round(val).toLocaleString();
+  series: DailySeriesPoint[];
 }
 
 function Stat({
@@ -156,6 +118,70 @@ function Section({
   );
 }
 
+type DashboardLayout = "overview" | "classic";
+const LAYOUT_KEY = "admin-dashboard-layout";
+const LAYOUT_EVENT = "admin-dashboard-layout-change";
+
+function subscribeLayout(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(LAYOUT_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(LAYOUT_EVENT, onChange);
+  };
+}
+function getLayoutSnapshot(): DashboardLayout {
+  try {
+    const saved = localStorage.getItem(LAYOUT_KEY);
+    if (saved === "classic" || saved === "overview") return saved;
+  } catch {
+    /* no-op: localStorage unavailable, stay on default */
+  }
+  return "overview";
+}
+function getLayoutServerSnapshot(): DashboardLayout {
+  return "overview";
+}
+
+// Both layouts stay available side by side — this just remembers which one
+// the admin last picked, per browser (same external-store pattern as
+// usePrefersReducedMotion above, so no setState-in-effect cascade).
+function useDashboardLayout(): [DashboardLayout, (l: DashboardLayout) => void] {
+  const layout = useSyncExternalStore(subscribeLayout, getLayoutSnapshot, getLayoutServerSnapshot);
+  const update = (l: DashboardLayout) => {
+    try {
+      localStorage.setItem(LAYOUT_KEY, l);
+    } catch {
+      /* no-op */
+    }
+    window.dispatchEvent(new Event(LAYOUT_EVENT));
+  };
+  return [layout, update];
+}
+
+function LayoutSwitch({ layout, onChange }: { layout: DashboardLayout; onChange: (l: DashboardLayout) => void }) {
+  const opt = (value: DashboardLayout, label: string) => (
+    <button
+      type="button"
+      onClick={() => onChange(value)}
+      aria-pressed={layout === value}
+      className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+        layout === value
+          ? "bg-[var(--panel-bg)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+      }`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="inline-flex items-center gap-0.5 rounded-full bg-[var(--app-bg-tint)] p-0.5">
+      {opt("overview", "Overview")}
+      {opt("classic", "Classic")}
+    </div>
+  );
+}
+
 export default function AdminDashboard({
   from,
   to,
@@ -165,7 +191,9 @@ export default function AdminDashboard({
   byVendor,
   wastage,
   live,
+  series,
 }: Props) {
+  const [layout, setLayout] = useDashboardLayout();
   const field = "field px-2.5 py-1.5 text-xs";
 
   const ranges = [
@@ -241,65 +269,128 @@ export default function AdminDashboard({
         </div>
       ) : (
         <>
-          {/* KPI row */}
+          {/* KPI row — two interchangeable layouts, remembered per browser */}
           {summary && (
-            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              <Stat
-                label="Lots registered"
-                value={summary.inward.registered}
-                unit={`${summary.inward.kgReceived.toFixed(0)} kg received`}
-                Icon={Package}
-                tone="blue"
-                delay={60}
-              />
-              <Stat
-                label="Accepted"
-                value={summary.inward.accepted}
-                unit={`${summary.inward.held} held · ${summary.inward.rejected} rejected`}
-                Icon={CheckCircle}
-                tone="ok"
-                delay={110}
-              />
-              <Stat
-                label="Packing runs"
-                value={summary.packing.runs}
-                unit={`${summary.packing.bagsFilled.toLocaleString()} bags filled`}
-                Icon={Cube}
-                tone="violet"
-                delay={160}
-              />
-              <Stat
-                label="Hampers → QC"
-                value={summary.hampers.submitted}
-                unit={`${summary.hampers.approved} approved`}
-                Icon={Gift}
-                tone="rose"
-                delay={210}
-              />
-              <Stat
-                label="QC pass rate"
-                value={summary.hampers.qcPassRate ?? 0}
-                decimals={0}
-                suffix="%"
-                text={summary.hampers.qcPassRate === null ? "—" : undefined}
-                unit={`${summary.hampers.rejected} rejected`}
-                Icon={SealCheck}
-                tone={
-                  summary.hampers.qcPassRate !== null && summary.hampers.qcPassRate < 90
-                    ? "warn"
-                    : "ok"
-                }
-                delay={260}
-              />
-              <Stat
-                label="Dispatches"
-                value={summary.dispatch.count}
-                unit="logged"
-                Icon={Truck}
-                tone="teal"
-                delay={310}
-              />
-            </div>
+            <>
+              <div className="reveal mt-5 flex justify-end" style={{ animationDelay: "40ms" }}>
+                <LayoutSwitch layout={layout} onChange={setLayout} />
+              </div>
+
+              {layout === "overview" ? (
+                <div className="mt-2.5">
+                <OverviewPanel
+                  iconName="ChartLine"
+                  tone="accent"
+                  title="Overview"
+                  subtitle={`${from} → ${to}`}
+                  hero={{
+                    label: "Kg received",
+                    value: summary.inward.kgReceived,
+                    decimals: 1,
+                    unit: `${summary.inward.registered} lots registered`,
+                  }}
+                  stats={[
+                    {
+                      label: "Accepted",
+                      value: summary.inward.accepted,
+                      unit: `${summary.inward.held} held · ${summary.inward.rejected} rejected`,
+                      tone: "ok",
+                    },
+                    {
+                      label: "Packing runs",
+                      value: summary.packing.runs,
+                      unit: `${summary.packing.bagsFilled.toLocaleString()} bags filled`,
+                      tone: "violet",
+                    },
+                    {
+                      label: "Hampers → QC",
+                      value: summary.hampers.submitted,
+                      unit: `${summary.hampers.approved} approved`,
+                      tone: "rose",
+                    },
+                    {
+                      label: "QC pass rate",
+                      value: summary.hampers.qcPassRate ?? 0,
+                      suffix: "%",
+                      text: summary.hampers.qcPassRate === null ? "—" : undefined,
+                      unit: `${summary.hampers.rejected} rejected`,
+                      tone:
+                        summary.hampers.qcPassRate !== null && summary.hampers.qcPassRate < 90 ? "warn" : "ok",
+                    },
+                    {
+                      label: "Dispatches",
+                      value: summary.dispatch.count,
+                      unit: "logged",
+                      tone: "teal",
+                    },
+                  ]}
+                  series={series.map((p) => ({ day: p.day, value: p.kgReceived }))}
+                  seriesLabel="Kg received per day"
+                  seriesTotal={`${series.reduce((s, p) => s + p.kgReceived, 0).toFixed(0)} kg total`}
+                  emptyLabel="No inward activity in this range yet."
+                  delay={60}
+                />
+                </div>
+              ) : (
+                <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                  <Stat
+                    label="Lots registered"
+                    value={summary.inward.registered}
+                    unit={`${summary.inward.kgReceived.toFixed(0)} kg received`}
+                    Icon={Package}
+                    tone="blue"
+                    delay={60}
+                  />
+                  <Stat
+                    label="Accepted"
+                    value={summary.inward.accepted}
+                    unit={`${summary.inward.held} held · ${summary.inward.rejected} rejected`}
+                    Icon={CheckCircle}
+                    tone="ok"
+                    delay={110}
+                  />
+                  <Stat
+                    label="Packing runs"
+                    value={summary.packing.runs}
+                    unit={`${summary.packing.bagsFilled.toLocaleString()} bags filled`}
+                    Icon={Cube}
+                    tone="violet"
+                    delay={160}
+                  />
+                  <Stat
+                    label="Hampers → QC"
+                    value={summary.hampers.submitted}
+                    unit={`${summary.hampers.approved} approved`}
+                    Icon={Gift}
+                    tone="rose"
+                    delay={210}
+                  />
+                  <Stat
+                    label="QC pass rate"
+                    value={summary.hampers.qcPassRate ?? 0}
+                    decimals={0}
+                    suffix="%"
+                    text={summary.hampers.qcPassRate === null ? "—" : undefined}
+                    unit={`${summary.hampers.rejected} rejected`}
+                    Icon={SealCheck}
+                    tone={
+                      summary.hampers.qcPassRate !== null && summary.hampers.qcPassRate < 90
+                        ? "warn"
+                        : "ok"
+                    }
+                    delay={260}
+                  />
+                  <Stat
+                    label="Dispatches"
+                    value={summary.dispatch.count}
+                    unit="logged"
+                    Icon={Truck}
+                    tone="teal"
+                    delay={310}
+                  />
+                </div>
+              )}
+            </>
           )}
 
           {/* Wastage analysis */}

@@ -4,6 +4,7 @@ import type { Role } from "@/lib/session";
 import { APP_VERSION, APP_COMMIT } from "@/lib/version";
 import NotificationBell from "./NotificationBell";
 import LogoutButton from "./LogoutButton";
+import ThemeToggle from "./ThemeToggle";
 import BottomNav from "./BottomNav";
 
 // App frame: a quiet sticky header with the brand, notifications and account,
@@ -32,6 +33,7 @@ export default function AppShell({
             </span>
           </Link>
           <div className="flex items-center gap-2.5">
+            <ThemeToggle />
             <NotificationBell />
             <span className="hidden text-sm text-[var(--text-muted)] sm:inline">
               {user.displayName}

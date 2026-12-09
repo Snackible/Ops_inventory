@@ -295,6 +295,56 @@ export async function getAnalytics(from: string, to: string): Promise<AnalyticsS
   };
 }
 
+// ── 3b2. Daily inward series ────────────────────────────────────────────────
+// Powers the Overview trend chart: kg received per day across the selected
+// range, so the dashboard shows the shape of the flow, not just its total.
+
+export interface DailySeriesPoint {
+  day: string;
+  kgReceived: number;
+  bagsFilled: number;
+}
+
+export async function getDailySeries(from: string, to: string): Promise<DailySeriesPoint[]> {
+  const sql = getDb();
+  const toTs = `${to}T23:59:59.999`;
+
+  const [inward, packing] = await Promise.all([
+    sql`
+      select to_char(created_at::date, 'YYYY-MM-DD') as day,
+             coalesce(sum(quantity_kg), 0)::float8 as kg
+      from batches
+      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+      group by day
+    `,
+    sql`
+      select to_char(returned_at::date, 'YYYY-MM-DD') as day,
+             coalesce(sum(bags_filled), 0)::int as bags
+      from packing_runs
+      where status = 'completed' and returned_at >= ${from}::timestamptz and returned_at <= ${toTs}::timestamptz
+      group by day
+    `,
+  ]) as [{ day: string; kg: number }[], { day: string; bags: number }[]];
+
+  const kgMap = new Map(inward.map((r) => [r.day, r.kg]));
+  const bagsMap = new Map(packing.map((r) => [r.day, r.bags]));
+
+  const days: string[] = [];
+  const start = new Date(`${from}T00:00:00`);
+  const end = new Date(`${to}T00:00:00`);
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    days.push(d.toISOString().slice(0, 10));
+  }
+  // A huge custom range still renders a legible chart — keep only the tail.
+  const trimmed = days.length > 60 ? days.slice(days.length - 60) : days;
+
+  return trimmed.map((day) => ({
+    day,
+    kgReceived: kgMap.get(day) ?? 0,
+    bagsFilled: bagsMap.get(day) ?? 0,
+  }));
+}
+
 // ── 3c. Analytics by item / by vendor ───────────────────────────────────────
 // The admin home's main view: the same date range, broken down instead of
 // summed — which flavours and which vendors made up the totals.

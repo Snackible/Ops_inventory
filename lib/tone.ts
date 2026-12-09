@@ -39,3 +39,17 @@ export const toneBar: Record<Tone, string> = {
   teal: "bg-[var(--c-teal)]",
   indigo: "bg-[var(--c-indigo)]",
 };
+
+// The raw custom-property name per tone (no "bg-"/"text-" wrapper), for places
+// that need the color value itself — SVG stroke/fill, inline styles.
+export const toneVarName: Record<Tone, string> = {
+  accent: "--accent",
+  ok: "--ok",
+  warn: "--warn",
+  danger: "--danger",
+  blue: "--c-blue",
+  violet: "--c-violet",
+  rose: "--c-rose",
+  teal: "--c-teal",
+  indigo: "--c-indigo",
+};

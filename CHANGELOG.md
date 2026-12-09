@@ -4,6 +4,29 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.4.7 — 2026-12-09
+
+- Real dark mode: the `.dark` palette already existed in `globals.css` but had
+  no switch — added `ThemeToggle` (sun/moon button in the header), and the
+  pre-paint init script now falls back to system preference when the user
+  hasn't chosen. Every page themes automatically since the whole design
+  system runs on CSS custom properties.
+- Replaced the flat "grid of same-size stat cards" pattern with a bold
+  `OverviewPanel` device: one unified card — icon-chip header, a hero number,
+  inline (card-less) stats, and a real SVG trend line — on every page that has
+  daily activity: Admin, Inward, Pack, Hampers, QC and Dispatch. Each new
+  trend is backed by a real day-grouped SQL query (`getInwardDaily`,
+  `getPackingDaily`, `getHamperDaily`, `getQcDaily`, `getDispatchDaily`), so
+  operators (not just admins viewing `/admin`) get the same data presence on
+  their own pages.
+  The Admin dashboard keeps both layouts — a per-browser "Overview / Classic"
+  switch remembers which one was picked, so the old KPI grid stays available
+  rather than being deleted outright.
+- Extracted the shared pieces so this isn't duplicated five times:
+  `lib/useCountUp.ts` (count-up + reduced-motion hooks), `lib/tone.ts`'s new
+  `toneVarName` map (tone → raw CSS custom property, for SVG stroke/fill), and
+  `components/OverviewPanel.tsx` itself.
+
 ## 1.4.6 — 2026-12-09
 
 - Every work page (Inward, Checks, Pack, Hampers, QC, Dispatch, Master) now

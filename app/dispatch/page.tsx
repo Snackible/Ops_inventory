@@ -3,9 +3,17 @@ import { Truck } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
 import PageHeader from "@/components/PageHeader";
 import DispatchForm from "@/components/DispatchForm";
+import OverviewPanel from "@/components/OverviewPanel";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { can, getCurrentUser } from "@/lib/session";
-import { getDispatchableHampers, listDispatches, type Dispatch } from "@/lib/dispatch";
+import {
+  getDispatchableHampers,
+  listDispatches,
+  getDispatchDaily,
+  getDispatchChannelCounts,
+  DISPATCH_CHANNELS,
+  type Dispatch,
+} from "@/lib/dispatch";
 import { getPackedStockBySku } from "@/lib/packedStock";
 import { getDeliveryOrders } from "@/lib/deliveryOrders";
 
@@ -40,6 +48,12 @@ export default async function DispatchPage() {
       />
 
       <div className="mt-5">
+        <Suspense fallback={<div className="skeleton h-56 rounded-[14px]" />}>
+          <DispatchOverview />
+        </Suspense>
+      </div>
+
+      <div className="mt-5">
         <Suspense fallback={<FormSkeleton />}>
           <DispatchFormData />
         </Suspense>
@@ -56,6 +70,42 @@ export default async function DispatchPage() {
         </div>
       </section>
     </AppShell>
+  );
+}
+
+const CHANNEL_TONE: Record<string, "indigo" | "violet" | "teal" | "accent"> = {
+  b2b: "indigo",
+  ecom: "violet",
+  gtmt: "teal",
+  other: "accent",
+};
+
+async function DispatchOverview() {
+  const [daily, channels] = await Promise.all([
+    safe(() => getDispatchDaily(14), []),
+    safe(() => getDispatchChannelCounts(7), []),
+  ]);
+  const last7 = daily.slice(-7);
+  const count7 = last7.reduce((s, d) => s + d.count, 0);
+  const channelMap = new Map(channels.map((c) => [c.channel, c.n]));
+
+  return (
+    <OverviewPanel
+      iconName="Truck"
+      tone="indigo"
+      title="Dispatch"
+      subtitle="Last 7 days"
+      hero={{ label: "Dispatches", value: count7, unit: "logged" }}
+      stats={DISPATCH_CHANNELS.map((c) => ({
+        label: c.label,
+        value: channelMap.get(c.value) ?? 0,
+        tone: CHANNEL_TONE[c.value],
+      }))}
+      series={daily.map((d) => ({ day: d.day, value: d.count }))}
+      seriesLabel="Dispatches per day"
+      seriesTotal={`${daily.reduce((s, d) => s + d.count, 0)} over 14 days`}
+      emptyLabel="No dispatches in the last 14 days."
+    />
   );
 }
 

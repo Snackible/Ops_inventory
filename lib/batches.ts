@@ -47,6 +47,43 @@ export async function listBatches(status?: BatchStatus, limit = 100): Promise<Ba
   `) as Batch[];
 }
 
+export interface InwardDailyPoint {
+  day: string;
+  kg: number;
+  lots: number;
+  accepted: number;
+}
+
+// Powers the Inward page's Overview panel: a 14-day daily series plus a 7-day
+// rollup, the same device as the admin dashboard's trend chart but scoped to
+// what this page's own role actually does (so operators get it too, not just admins).
+export async function getInwardDaily(days = 14): Promise<InwardDailyPoint[]> {
+  const sql = getDb();
+  const span = Math.min(Math.max(days, 1), 60);
+  const since = `${span} days`;
+  const rows = (await sql`
+    select to_char(created_at::date, 'YYYY-MM-DD') as day,
+           coalesce(sum(quantity_kg), 0)::float8 as kg,
+           count(*)::int as lots,
+           coalesce(sum(case when status = 'accepted' then 1 else 0 end), 0)::int as accepted
+    from batches
+    where created_at >= current_date - ${since}::interval
+    group by day
+  `) as { day: string; kg: number; lots: number; accepted: number }[];
+
+  const map = new Map(rows.map((r) => [r.day, r]));
+  const out: InwardDailyPoint[] = [];
+  const d = new Date();
+  d.setDate(d.getDate() - (span - 1));
+  for (let i = 0; i < span; i++) {
+    const day = d.toISOString().slice(0, 10);
+    const r = map.get(day);
+    out.push({ day, kg: r?.kg ?? 0, lots: r?.lots ?? 0, accepted: r?.accepted ?? 0 });
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
 export async function getBatch(batchCode: string): Promise<Batch | null> {
   const sql = getDb();
   const rows = (await sql`
