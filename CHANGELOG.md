@@ -4,6 +4,21 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.5.1 — 2026-12-09
+
+- Fixed the bottom nav on phone: at 9 role-tabs (RTO added a 9th) it no
+  longer fits a phone-width screen, so it now scrolls horizontally and
+  scrolls the active tab into view on load, instead of clipping tabs
+  off-screen with nothing to show it.
+- RTO's packaging log scrapped units (`qty_scrapped`) now count toward the
+  admin "Wastage analysis" card, as their own count alongside the existing
+  kg-based packing-loss total (kept separate since they're different units
+  of waste, not merged into one number).
+- Added a SKU field to the RTO packaging log — operators had no way to say
+  which SKU a packaging item was received against, only a free-text item
+  description. The field suggests SKUs already logged on the case's own
+  batch lines.
+
 ## 1.5.0 — 2026-12-09
 
 - Added RTO (Return to Origin): a new module (M9) for a vendor/distributor

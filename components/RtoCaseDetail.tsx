@@ -115,7 +115,11 @@ export default function RtoCaseDetail({ detail }: { detail: RtoCaseDetailData })
 
       <BatchLinesSection caseCode={c.case_code} lines={lines} />
       <DispositionSection caseCode={c.case_code} log={log} batchNos={lines.map((l) => l.batch_no)} />
-      <PackagingSection caseCode={c.case_code} packaging={packaging} />
+      <PackagingSection
+        caseCode={c.case_code}
+        packaging={packaging}
+        skus={Array.from(new Set(lines.map((l) => l.sku)))}
+      />
     </div>
   );
 }
@@ -379,12 +383,21 @@ function DispositionSection({
   );
 }
 
-function PackagingSection({ caseCode, packaging }: { caseCode: string; packaging: RtoCaseDetailData["packaging"] }) {
+function PackagingSection({
+  caseCode,
+  packaging,
+  skus,
+}: {
+  caseCode: string;
+  packaging: RtoCaseDetailData["packaging"];
+  skus: string[];
+}) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [item, setItem] = useState("");
+  const [sku, setSku] = useState("");
   const [qtyReturned, setQtyReturned] = useState("");
   const [qtyReused, setQtyReused] = useState("");
   const [qtyScrapped, setQtyScrapped] = useState("");
@@ -398,6 +411,7 @@ function PackagingSection({ caseCode, packaging }: { caseCode: string; packaging
     try {
       await post(`/api/rto/${caseCode}/packaging`, {
         item,
+        sku: sku || null,
         qtyReturned: qtyReturned ? Number(qtyReturned) : 0,
         qtyReused: qtyReused ? Number(qtyReused) : 0,
         qtyScrapped: qtyScrapped ? Number(qtyScrapped) : 0,
@@ -405,6 +419,7 @@ function PackagingSection({ caseCode, packaging }: { caseCode: string; packaging
         partOfResoldGoods,
       });
       setItem("");
+      setSku("");
       setQtyReturned("");
       setQtyReused("");
       setQtyScrapped("");
@@ -428,7 +443,15 @@ function PackagingSection({ caseCode, packaging }: { caseCode: string; packaging
       form={
         <form onSubmit={submit} className="space-y-2.5">
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
-          <input className={field} placeholder="Item (e.g. shipper carton)" value={item} onChange={(e) => setItem(e.target.value)} required />
+          <div className="grid grid-cols-2 gap-2.5">
+            <input className={field} placeholder="Item (e.g. shipper carton)" value={item} onChange={(e) => setItem(e.target.value)} required />
+            <input className={field} list="rto-packaging-skus" placeholder="SKU received" value={sku} onChange={(e) => setSku(e.target.value)} />
+            <datalist id="rto-packaging-skus">
+              {skus.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </div>
           <div className="grid grid-cols-3 gap-2.5">
             <input className={field} type="number" min="0" placeholder="Returned" value={qtyReturned} onChange={(e) => setQtyReturned(e.target.value)} />
             <input className={field} type="number" min="0" placeholder="Reused" value={qtyReused} onChange={(e) => setQtyReused(e.target.value)} />
@@ -453,7 +476,8 @@ function PackagingSection({ caseCode, packaging }: { caseCode: string; packaging
         packaging.map((p) => (
           <div key={p.id} className="flex items-center gap-2.5 rounded-[10px] border border-[var(--panel-border)] px-3 py-2 text-sm">
             <span className="min-w-0 flex-1">
-              <span className="text-[var(--text-secondary)]">{p.item}</span>
+              {p.sku && <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{p.sku}</span>}
+              <span className="ml-2 text-[var(--text-secondary)]">{p.item}</span>
               <span className="ml-2 text-xs text-[var(--text-muted)]">
                 {p.qty_reused} reused · {p.qty_scrapped} scrapped
               </span>

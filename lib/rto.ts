@@ -110,6 +110,7 @@ export interface RtoPackagingEntry {
   id: number;
   case_code: string;
   item: string;
+  sku: string | null;
   qty_returned: number;
   qty_reused: number;
   qty_scrapped: number;
@@ -308,7 +309,7 @@ export async function getCaseDetail(caseCode: string): Promise<RtoCaseDetail | n
       from rto_disposition_log where case_code = ${caseCode} order by id
     `,
     sql`
-      select id, case_code, item, qty_returned, qty_reused, qty_scrapped,
+      select id, case_code, item, sku, qty_returned, qty_reused, qty_scrapped,
         unit_cost::float8 as unit_cost, part_of_resold_goods, created_at::text as created_at
       from rto_packaging_log where case_code = ${caseCode} order by id
     `,
@@ -387,6 +388,7 @@ export async function addPackagingEntry(
   caseCode: string,
   input: {
     item: string;
+    sku?: string | null;
     qtyReturned?: number;
     qtyReused?: number;
     qtyScrapped?: number;
@@ -397,11 +399,11 @@ export async function addPackagingEntry(
   if (!input.item) throw new Error("Item is required");
   const sql = getDb();
   const rows = (await sql`
-    insert into rto_packaging_log (case_code, item, qty_returned, qty_reused, qty_scrapped,
+    insert into rto_packaging_log (case_code, item, sku, qty_returned, qty_reused, qty_scrapped,
       unit_cost, part_of_resold_goods)
-    values (${caseCode}, ${input.item}, ${input.qtyReturned ?? 0}, ${input.qtyReused ?? 0},
+    values (${caseCode}, ${input.item}, ${input.sku ?? null}, ${input.qtyReturned ?? 0}, ${input.qtyReused ?? 0},
       ${input.qtyScrapped ?? 0}, ${input.unitCost ?? 0}, ${input.partOfResoldGoods ?? false})
-    returning id, case_code, item, qty_returned, qty_reused, qty_scrapped,
+    returning id, case_code, item, sku, qty_returned, qty_reused, qty_scrapped,
       unit_cost::float8 as unit_cost, part_of_resold_goods, created_at::text as created_at
   `) as RtoPackagingEntry[];
   return rows[0];

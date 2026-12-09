@@ -2,8 +2,8 @@ import { addPackagingEntry } from "@/lib/rto";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
-// POST /api/rto/:code/packaging — { item, qtyReturned?, qtyReused?, qtyScrapped?,
-//   unitCost?, partOfResoldGoods? }
+// POST /api/rto/:code/packaging — { item, sku?, qtyReturned?, qtyReused?,
+//   qtyScrapped?, unitCost?, partOfResoldGoods? }
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
   return route(async () => {
     const user = await getSessionUser();
@@ -15,6 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     try {
       const entry = await addPackagingEntry(code, {
         item: String(b.item),
+        sku: b.sku ? String(b.sku) : null,
         qtyReturned: Number(b.qtyReturned) || 0,
         qtyReused: Number(b.qtyReused) || 0,
         qtyScrapped: Number(b.qtyScrapped) || 0,
