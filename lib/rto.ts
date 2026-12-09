@@ -26,7 +26,9 @@ export type RtoAction =
   | "staff_sale"
   | "donated"
   | "sampled"
-  | "disposed";
+  | "disposed"
+  | "reused";
+export type RtoDecision = "reuse" | "trash";
 
 export const RTO_CONDITIONS: { value: RtoCondition; label: string }[] = [
   { value: "intact", label: "Intact" },
@@ -42,6 +44,7 @@ export const RTO_ACTIONS: { value: RtoAction; label: string }[] = [
   { value: "donated", label: "Donated" },
   { value: "sampled", label: "Sampled" },
   { value: "disposed", label: "Disposed" },
+  { value: "reused", label: "Reused (back to stock)" },
 ];
 
 export const RTO_CHANNELS: { value: string; label: string }[] = [
@@ -61,7 +64,9 @@ export interface RtoCase {
   vendor: string | null;
   dispatch_date: string | null;
   cancel_date: string | null;
-  arrival_date: string;
+  expected_delivery: string | null;
+  /** The actual delivery date — null until someone marks the case delivered. */
+  arrival_date: string | null;
   reason: string | null;
   forward_freight: number;
   return_freight: number;
@@ -84,9 +89,13 @@ export interface RtoBatchLine {
   qty_returned: number;
   qty_damaged: number;
   unit_cost: number;
-  condition: RtoCondition;
+  condition: RtoCondition | null;
   qc_decision: string | null;
   qc_approver: string | null;
+  /** The Reuse/Trash call — null until someone decides, only possible once the case is delivered. */
+  decision: RtoDecision | null;
+  decided_at: string | null;
+  decided_by: string | null;
   created_at: string;
 }
 
@@ -212,22 +221,38 @@ function computePnl(
     pendingUnits,
     pendingCost,
     result: pendingUnits !== 0 ? "provisional" : "final",
-    daysToClose: c.status === "closed" && c.close_date ? daysBetween(c.arrival_date, c.close_date) : null,
+    daysToClose: c.status === "closed" && c.close_date && c.arrival_date ? daysBetween(c.arrival_date, c.close_date) : null,
   };
 }
+
+const CASE_COLUMNS = `id, case_code, seq, invoice_no, vendor, dispatch_date::text as dispatch_date,
+      cancel_date::text as cancel_date, expected_delivery::text as expected_delivery,
+      arrival_date::text as arrival_date, reason,
+      forward_freight::float8 as forward_freight, return_freight::float8 as return_freight,
+      vendor_recovery::float8 as vendor_recovery, owner, status,
+      close_date::text as close_date, accepted_by, created_at::text as created_at`;
 
 export async function listCases(status?: RtoStatus, limit = 50): Promise<RtoCase[]> {
   const sql = getDb();
   const lim = Math.min(Math.max(limit, 1), 500);
   return (await sql`
-    select id, case_code, seq, invoice_no, vendor, dispatch_date::text as dispatch_date,
-      cancel_date::text as cancel_date, arrival_date::text as arrival_date, reason,
-      forward_freight::float8 as forward_freight, return_freight::float8 as return_freight,
-      vendor_recovery::float8 as vendor_recovery, owner, status,
-      close_date::text as close_date, accepted_by, created_at::text as created_at
+    select ${sql.unsafe(CASE_COLUMNS)}
     from rto_cases
     where (${status ?? null}::text is null or status = ${status ?? null})
-    order by arrival_date desc, seq desc
+    order by created_at desc, seq desc
+    limit ${lim}
+  `) as RtoCase[];
+}
+
+/** Registered but not yet delivered (arrival_date is still null) — the Active RTOs tab. */
+export async function listActiveCases(limit = 50): Promise<RtoCase[]> {
+  const sql = getDb();
+  const lim = Math.min(Math.max(limit, 1), 500);
+  return (await sql`
+    select ${sql.unsafe(CASE_COLUMNS)}
+    from rto_cases
+    where arrival_date is null
+    order by expected_delivery asc nulls last, seq asc
     limit ${lim}
   `) as RtoCase[];
 }
@@ -237,7 +262,7 @@ export async function createCase(input: {
   vendor?: string | null;
   dispatchDate?: string | null;
   cancelDate?: string | null;
-  arrivalDate: string;
+  expectedDelivery: string;
   reason?: string | null;
   forwardFreight?: number;
   returnFreight?: number;
@@ -245,7 +270,7 @@ export async function createCase(input: {
   owner?: string | null;
   acceptedBy?: string | null;
 }): Promise<RtoCase> {
-  if (!input.arrivalDate) throw new Error("Arrival date is required");
+  if (!input.expectedDelivery) throw new Error("Expected delivery date is required");
   const sql = getDb();
   const seqRows = (await sql`select nextval('rto_case_seq') as seq`) as { seq: string }[];
   const seq = Number(seqRows[0].seq);
@@ -253,16 +278,12 @@ export async function createCase(input: {
 
   const rows = (await sql`
     insert into rto_cases (case_code, seq, invoice_no, vendor, dispatch_date, cancel_date,
-      arrival_date, reason, forward_freight, return_freight, vendor_recovery, owner, accepted_by)
+      expected_delivery, reason, forward_freight, return_freight, vendor_recovery, owner, accepted_by)
     values (${caseCode}, ${seq}, ${input.invoiceNo ?? null}, ${input.vendor ?? null},
-      ${input.dispatchDate ?? null}, ${input.cancelDate ?? null}, ${input.arrivalDate},
+      ${input.dispatchDate ?? null}, ${input.cancelDate ?? null}, ${input.expectedDelivery},
       ${input.reason ?? null}, ${input.forwardFreight ?? 0}, ${input.returnFreight ?? 0},
       ${input.vendorRecovery ?? 0}, ${input.owner ?? null}, ${input.acceptedBy ?? null})
-    returning id, case_code, seq, invoice_no, vendor, dispatch_date::text as dispatch_date,
-      cancel_date::text as cancel_date, arrival_date::text as arrival_date, reason,
-      forward_freight::float8 as forward_freight, return_freight::float8 as return_freight,
-      vendor_recovery::float8 as vendor_recovery, owner, status,
-      close_date::text as close_date, accepted_by, created_at::text as created_at
+    returning ${sql.unsafe(CASE_COLUMNS)}
   `) as RtoCase[];
   const created = rows[0];
 
@@ -272,7 +293,7 @@ export async function createCase(input: {
     actor: input.acceptedBy ?? null,
     entityType: "rto_case",
     entityId: caseCode,
-    payload: { vendor: input.vendor, reason: input.reason, arrivalDate: input.arrivalDate },
+    payload: { vendor: input.vendor, reason: input.reason, expectedDelivery: input.expectedDelivery },
   });
   await audit({ actor: input.acceptedBy ?? null, action: "rto.case_accepted", entityType: "rto_case", entityId: caseCode, after: created });
 
@@ -282,14 +303,27 @@ export async function createCase(input: {
 export async function getCase(caseCode: string): Promise<RtoCase | null> {
   const sql = getDb();
   const rows = (await sql`
-    select id, case_code, seq, invoice_no, vendor, dispatch_date::text as dispatch_date,
-      cancel_date::text as cancel_date, arrival_date::text as arrival_date, reason,
-      forward_freight::float8 as forward_freight, return_freight::float8 as return_freight,
-      vendor_recovery::float8 as vendor_recovery, owner, status,
-      close_date::text as close_date, accepted_by, created_at::text as created_at
+    select ${sql.unsafe(CASE_COLUMNS)}
     from rto_cases where case_code = ${caseCode}
   `) as RtoCase[];
   return rows[0] ?? null;
+}
+
+/** Marks a case delivered — the point at which its batch lines can be decided Reuse/Trash. */
+export async function markDelivered(
+  caseCode: string,
+  input: { deliveredDate?: string | null; by?: string | null },
+): Promise<RtoCase> {
+  const sql = getDb();
+  const deliveredDate = input.deliveredDate ?? new Date().toISOString().slice(0, 10);
+  const rows = (await sql`
+    update rto_cases set arrival_date = ${deliveredDate}
+    where case_code = ${caseCode}
+    returning ${sql.unsafe(CASE_COLUMNS)}
+  `) as RtoCase[];
+  if (rows.length === 0) throw new Error("RTO case not found");
+  await audit({ actor: input.by ?? null, action: "rto.delivered", entityType: "rto_case", entityId: caseCode, after: { deliveredDate } });
+  return rows[0];
 }
 
 export async function getCaseDetail(caseCode: string): Promise<RtoCaseDetail | null> {
@@ -301,7 +335,8 @@ export async function getCaseDetail(caseCode: string): Promise<RtoCaseDetail | n
     sql`
       select id, case_code, sku, batch_no, mfg_date::text as mfg_date, expiry_date::text as expiry_date,
         qty_shipped, qty_returned, qty_damaged, unit_cost::float8 as unit_cost, condition,
-        qc_decision, qc_approver, created_at::text as created_at
+        qc_decision, qc_approver, decision, decided_at::text as decided_at, decided_by,
+        created_at::text as created_at
       from rto_batch_lines where case_code = ${caseCode} order by id
     `,
     sql`
@@ -321,6 +356,11 @@ export async function getCaseDetail(caseCode: string): Promise<RtoCaseDetail | n
   return { case: c, lines, log, packaging, pnl: computePnl(c, lines, log, packaging) };
 }
 
+const BATCH_LINE_COLUMNS = `id, case_code, sku, batch_no, mfg_date::text as mfg_date, expiry_date::text as expiry_date,
+      qty_shipped, qty_returned, qty_damaged, unit_cost::float8 as unit_cost, condition,
+      qc_decision, qc_approver, decision, decided_at::text as decided_at, decided_by,
+      created_at::text as created_at`;
+
 export async function addBatchLine(
   caseCode: string,
   input: {
@@ -332,7 +372,7 @@ export async function addBatchLine(
     qtyReturned: number;
     qtyDamaged?: number;
     unitCost?: number;
-    condition: RtoCondition;
+    condition?: RtoCondition | null;
     qcDecision?: string | null;
     qcApprover?: string | null;
   },
@@ -345,12 +385,83 @@ export async function addBatchLine(
       qty_returned, qty_damaged, unit_cost, condition, qc_decision, qc_approver)
     values (${caseCode}, ${input.sku}, ${input.batchNo}, ${input.mfgDate ?? null}, ${input.expiryDate ?? null},
       ${input.qtyShipped ?? null}, ${input.qtyReturned}, ${input.qtyDamaged ?? 0}, ${input.unitCost ?? 0},
-      ${input.condition}, ${input.qcDecision ?? null}, ${input.qcApprover ?? null})
-    returning id, case_code, sku, batch_no, mfg_date::text as mfg_date, expiry_date::text as expiry_date,
-      qty_shipped, qty_returned, qty_damaged, unit_cost::float8 as unit_cost, condition,
-      qc_decision, qc_approver, created_at::text as created_at
+      ${input.condition ?? null}, ${input.qcDecision ?? null}, ${input.qcApprover ?? null})
+    returning ${sql.unsafe(BATCH_LINE_COLUMNS)}
   `) as RtoBatchLine[];
   return rows[0];
+}
+
+/**
+ * The Reuse/Trash call for a batch line — only once its case has been marked
+ * delivered. Reuse needs mfg/expiry dates (not required before this point) and
+ * credits packed_stock for the line's full qty_returned; Trash just records the
+ * write-off. Both log to rto_disposition_log so the case P&L's pending-units
+ * tracking keeps working unchanged.
+ */
+export async function decideBatchLine(
+  caseCode: string,
+  batchNo: string,
+  input: {
+    decision: RtoDecision;
+    mfgDate?: string | null;
+    expiryDate?: string | null;
+    decidedBy?: string | null;
+  },
+): Promise<RtoBatchLine> {
+  const sql = getDb();
+
+  const c = await getCase(caseCode);
+  if (!c) throw new Error("RTO case not found");
+  if (!c.arrival_date) throw new Error("Mark the case delivered before deciding its batch lines");
+
+  const lineRows = (await sql`
+    select ${sql.unsafe(BATCH_LINE_COLUMNS)} from rto_batch_lines
+    where case_code = ${caseCode} and batch_no = ${batchNo}
+    order by id desc limit 1
+  `) as RtoBatchLine[];
+  const line = lineRows[0];
+  if (!line) throw new Error("No batch line found for that batch number");
+  if (line.decision) throw new Error(`This batch line was already marked ${line.decision}`);
+
+  if (input.decision === "reuse" && (!input.mfgDate || !input.expiryDate)) {
+    throw new Error("Manufacturing date and expiry date are required to reuse stock");
+  }
+
+  const rows = (await sql`
+    update rto_batch_lines
+    set decision = ${input.decision}, decided_at = now(), decided_by = ${input.decidedBy ?? null},
+      mfg_date = coalesce(${input.mfgDate ?? null}::date, mfg_date),
+      expiry_date = coalesce(${input.expiryDate ?? null}::date, expiry_date)
+    where case_code = ${caseCode} and batch_no = ${batchNo}
+    returning ${sql.unsafe(BATCH_LINE_COLUMNS)}
+  `) as RtoBatchLine[];
+  const updated = rows[0];
+
+  await sql`
+    insert into rto_disposition_log (case_code, batch_no, action, qty, logged_by, added_to_stock)
+    values (${caseCode}, ${batchNo}, ${input.decision === "reuse" ? "reused" : "disposed"}, ${line.qty_returned},
+      ${input.decidedBy ?? null}, ${input.decision === "reuse"})
+  `;
+
+  if (input.decision === "reuse") {
+    await addPackedStock({
+      sku: line.sku,
+      runCode: `${caseCode}-${batchNo}`,
+      qty: line.qty_returned,
+      actor: input.decidedBy ?? null,
+      reason: "rto_reuse",
+    });
+  }
+
+  await audit({
+    actor: input.decidedBy ?? null,
+    action: `rto.batch_line_${input.decision}`,
+    entityType: "rto_batch_line",
+    entityId: `${caseCode}:${batchNo}`,
+    after: updated,
+  });
+
+  return updated;
 }
 
 export async function addDispositionEntry(
@@ -451,11 +562,7 @@ export async function setCaseStatus(
   const rows = (await sql`
     update rto_cases set status = ${status}, close_date = ${closeDate}
     where case_code = ${caseCode}
-    returning id, case_code, seq, invoice_no, vendor, dispatch_date::text as dispatch_date,
-      cancel_date::text as cancel_date, arrival_date::text as arrival_date, reason,
-      forward_freight::float8 as forward_freight, return_freight::float8 as return_freight,
-      vendor_recovery::float8 as vendor_recovery, owner, status,
-      close_date::text as close_date, accepted_by, created_at::text as created_at
+    returning ${sql.unsafe(CASE_COLUMNS)}
   `) as RtoCase[];
   if (rows.length === 0) throw new Error("RTO case not found");
   if (status === "closed") {
@@ -561,4 +668,55 @@ export async function getRtoSummary(from: string, to: string): Promise<RtoSummar
     pendingUnits: Math.max(0, r.pending_units),
     pendingCost: Math.max(0, r.pending_units) * avgUnitCost,
   };
+}
+
+/** Past vendors/owners, for autofill on the Accept RTO case form — no fixed list exists. */
+export async function getRtoAutofill(): Promise<{ vendors: string[]; owners: string[] }> {
+  const sql = getDb();
+  const [vendors, owners] = (await Promise.all([
+    sql`select distinct vendor from rto_cases where vendor is not null and vendor <> '' order by vendor limit 200`,
+    sql`select distinct owner from rto_cases where owner is not null and owner <> '' order by owner limit 200`,
+  ])) as [{ vendor: string }[], { owner: string }[]];
+  return { vendors: vendors.map((v) => v.vendor), owners: owners.map((o) => o.owner) };
+}
+
+export interface RtoDueReminder {
+  case_code: string;
+  vendor: string | null;
+  expected_delivery: string;
+  days_overdue: number;
+}
+
+export interface RtoExpiringReminder {
+  case_code: string;
+  sku: string;
+  batch_no: string;
+  expiry_date: string;
+  days_to_expiry: number;
+  qty_returned: number;
+}
+
+/** Active (undelivered) cases whose expected delivery is today or has passed. */
+export async function getDueRtoReminders(): Promise<RtoDueReminder[]> {
+  const sql = getDb();
+  return (await sql`
+    select case_code, vendor, expected_delivery::text as expected_delivery,
+      (current_date - expected_delivery)::int as days_overdue
+    from rto_cases
+    where arrival_date is null and expected_delivery is not null and expected_delivery <= current_date
+    order by expected_delivery asc
+  `) as RtoDueReminder[];
+}
+
+/** Reused batch lines (so they're really in stock) expiring within `withinDays`. */
+export async function getExpiringRtoReminders(withinDays = 14): Promise<RtoExpiringReminder[]> {
+  const sql = getDb();
+  return (await sql`
+    select case_code, sku, batch_no, expiry_date::text as expiry_date,
+      (expiry_date - current_date)::int as days_to_expiry, qty_returned
+    from rto_batch_lines
+    where decision = 'reuse' and expiry_date is not null
+      and expiry_date <= current_date + ${withinDays}::int
+    order by expiry_date asc
+  `) as RtoExpiringReminder[];
 }

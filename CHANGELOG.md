@@ -4,6 +4,27 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.7.0 — 2026-12-09
+
+- Redesigned the RTO workflow: a case is now **registered** with an expected
+  delivery date and shows under a new "Active RTOs" tab until someone
+  (admin) marks it **delivered**. Manufacturing date, expiry date and
+  condition are no longer required when a batch line is created — only
+  once it's decided.
+- Replaced the old 7-action disposition form as the main admin flow with a
+  single **Reuse or Trash** call per batch line, made once the case is
+  delivered (admin only). Reuse requires mfg. and expiry dates and credits
+  `packed_stock`; Trash just closes it out. The old disposition log still
+  exists in the code and keeps showing past entries as read-only history,
+  but is no longer how new entries get made.
+- Added vendor/owner/reason autofill (suggested from past cases) to the
+  Accept RTO case form.
+- Added daily email reminders (via Resend) for RTO cases that are overdue
+  for delivery and for Reuse-decided batch lines nearing expiry, sent to
+  every admin's email address (sourced from the shared Ops Inventory roles
+  sheet) — a new `/api/cron/rto-reminders` route, scheduled daily via
+  Vercel Cron.
+
 ## 1.6.0 — 2026-12-09
 
 - Added a batch number field to the RTO packaging log, alongside the SKU

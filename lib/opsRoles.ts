@@ -1,4 +1,5 @@
-import { readTab, OPS_ROLES_TAB } from "./loginsSheet";
+import { readTab, OPS_ROLES_TAB, USERS_TAB, isLoginsConfigured } from "./loginsSheet";
+import { parseUsers } from "./usersTable";
 import type { Role } from "./session";
 
 // The Ops Inventory roles tab — a NEW tab in the shared logins spreadsheet that
@@ -49,4 +50,17 @@ async function loadRoles(): Promise<Map<string, Role>> {
 export async function getAppRole(username: string): Promise<Role | null> {
   const map = await loadRoles();
   return map.get(username.trim().toLowerCase()) ?? null;
+}
+
+/** Email addresses of every admin, for reminder emails. [] when the sheet isn't configured. */
+export async function getAdminEmails(): Promise<string[]> {
+  if (!isLoginsConfigured) return [];
+  const [roles, userRows] = await Promise.all([loadRoles(), readTab(USERS_TAB)]);
+  const { users } = parseUsers(userRows) as unknown as { users: { username: string; email: string }[] };
+  const emails = new Set<string>();
+  for (const u of users) {
+    const role = roles.get(u.username.trim().toLowerCase());
+    if (role === "admin" && u.email) emails.add(u.email.trim());
+  }
+  return Array.from(emails);
 }

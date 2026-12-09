@@ -41,7 +41,7 @@ export default async function RtoCasePage({ params }: { params: Promise<{ code: 
         Icon={ArrowUUpLeft}
       />
       <div className="mt-5">
-        <RtoCaseDetail detail={detail} catalog={catalog} />
+        <RtoCaseDetail detail={detail} catalog={catalog} isAdmin={can(user, "admin")} />
       </div>
     </AppShell>
   );

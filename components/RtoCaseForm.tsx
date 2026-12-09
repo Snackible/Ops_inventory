@@ -21,12 +21,30 @@ function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
-// Accept a truck return or a bounced-back dispatch as a new RTO case — the
-// Return_Cases step of the ported spreadsheet. SKU/batch/qty here (all
-// optional) create the case's first batch line in the same step, for the
-// common single-batch case — more lines, disposition and packaging are added
-// from the case's own detail page.
-export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
+const COMMON_REASONS = [
+  "Delivery slot missed",
+  "Transit damage",
+  "Wrong address",
+  "Customer refused delivery",
+  "Vendor return",
+  "Order cancelled",
+];
+
+// Register a truck return or a bounced-back dispatch as a new RTO case — the
+// Return_Cases step of the ported spreadsheet. It's "active" (awaiting
+// delivery) until someone marks it delivered from the case page, where its
+// batch lines get decided Reuse or Trash. SKU/batch/qty here (all optional)
+// create the case's first batch line in the same step, for the common
+// single-batch case — more lines are added from the case's own detail page.
+export default function RtoCaseForm({
+  catalog,
+  vendors,
+  owners,
+}: {
+  catalog: CatalogItem[];
+  vendors: string[];
+  owners: string[];
+}) {
   const router = useRouter();
   const [vendor, setVendor] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
@@ -35,7 +53,7 @@ export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
   const [qtyReturned, setQtyReturned] = useState("");
   const [dispatchDate, setDispatchDate] = useState("");
   const [cancelDate, setCancelDate] = useState("");
-  const [arrivalDate, setArrivalDate] = useState(todayStr());
+  const [expectedDelivery, setExpectedDelivery] = useState(todayStr());
   const [reason, setReason] = useState("");
   const [forwardFreight, setForwardFreight] = useState("");
   const [returnFreight, setReturnFreight] = useState("");
@@ -58,7 +76,7 @@ export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
         qtyReturned: qtyReturned ? Number(qtyReturned) : 0,
         dispatchDate: dispatchDate || null,
         cancelDate: cancelDate || null,
-        arrivalDate,
+        expectedDelivery,
         reason: reason || null,
         forwardFreight: forwardFreight ? Number(forwardFreight) : 0,
         returnFreight: returnFreight ? Number(returnFreight) : 0,
@@ -72,7 +90,7 @@ export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
       setQtyReturned("");
       setDispatchDate("");
       setCancelDate("");
-      setArrivalDate(todayStr());
+      setExpectedDelivery(todayStr());
       setReason("");
       setForwardFreight("");
       setReturnFreight("");
@@ -94,15 +112,20 @@ export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
       )}
       {created && (
         <div className="rounded-lg border border-[var(--ok)] bg-[var(--ok-soft-bg)] px-3 py-2 text-sm text-[var(--ok)]">
-          Accepted <span className="font-mono font-semibold">{created}</span>. Add more batch lines, disposition
-          and packaging from the case page.
+          Registered <span className="font-mono font-semibold">{created}</span> — it&apos;s in Active RTOs until
+          marked delivered. Add more batch lines from the case page.
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">
           <span className="field-label">Vendor / source</span>
-          <input className={field} value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Who shipped it" />
+          <input className={field} list="rto-vendors" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Who shipped it" />
+          <datalist id="rto-vendors">
+            {vendors.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
         </label>
         <label className="flex flex-col gap-1">
           <span className="field-label">Invoice no.</span>
@@ -153,8 +176,8 @@ export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
           <input className={field} type="date" value={cancelDate} onChange={(e) => setCancelDate(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="field-label">Arrival date</span>
-          <input className={field} type="date" value={arrivalDate} onChange={(e) => setArrivalDate(e.target.value)} required />
+          <span className="field-label">Expected delivery</span>
+          <input className={field} type="date" value={expectedDelivery} onChange={(e) => setExpectedDelivery(e.target.value)} required />
         </label>
       </div>
 
@@ -162,10 +185,16 @@ export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
         <span className="field-label">Reason</span>
         <input
           className={field}
+          list="rto-reasons"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="e.g. Delivery slot missed, transit damage…"
         />
+        <datalist id="rto-reasons">
+          {COMMON_REASONS.map((r) => (
+            <option key={r} value={r} />
+          ))}
+        </datalist>
       </label>
 
       <div className="grid grid-cols-3 gap-3">
@@ -179,7 +208,12 @@ export default function RtoCaseForm({ catalog }: { catalog: CatalogItem[] }) {
         </label>
         <label className="flex flex-col gap-1">
           <span className="field-label">Owner</span>
-          <input className={field} value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Who's handling this case" />
+          <input className={field} list="rto-owners" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Who's handling this case" />
+          <datalist id="rto-owners">
+            {owners.map((o) => (
+              <option key={o} value={o} />
+            ))}
+          </datalist>
         </label>
       </div>
 

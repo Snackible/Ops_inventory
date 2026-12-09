@@ -3,15 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "@phosphor-icons/react";
-import {
-  RTO_ACTIONS,
-  RTO_CHANNELS,
-  RTO_CONDITIONS,
-  type RtoAction,
-  type RtoCaseDetail as RtoCaseDetailData,
-  type RtoCondition,
-  type RtoStatus,
-} from "@/lib/rto";
+import { RTO_ACTIONS, type RtoCaseDetail as RtoCaseDetailData, type RtoStatus } from "@/lib/rto";
 import type { CatalogItem } from "@/lib/ratecard";
 
 async function post(url: string, body: unknown) {
@@ -47,11 +39,21 @@ function catalogName(catalog: CatalogItem[], sku: string): string | undefined {
 const field = "field";
 const STATUS_LABEL: Record<RtoStatus, string> = { open: "Open", in_progress: "In progress", closed: "Closed" };
 
-export default function RtoCaseDetail({ detail, catalog }: { detail: RtoCaseDetailData; catalog: CatalogItem[] }) {
+export default function RtoCaseDetail({
+  detail,
+  catalog,
+  isAdmin,
+}: {
+  detail: RtoCaseDetailData;
+  catalog: CatalogItem[];
+  isAdmin: boolean;
+}) {
   const router = useRouter();
   const { case: c, lines, log, packaging, pnl } = detail;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deliveredDate, setDeliveredDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const delivered = c.arrival_date !== null;
 
   async function changeStatus(status: RtoStatus) {
     setBusy(true);
@@ -61,6 +63,19 @@ export default function RtoCaseDetail({ detail, catalog }: { detail: RtoCaseDeta
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update status");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markDelivered() {
+    setBusy(true);
+    setError(null);
+    try {
+      await patch(`/api/rto/${c.case_code}`, { deliveredDate });
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not mark delivered");
     } finally {
       setBusy(false);
     }
@@ -81,14 +96,29 @@ export default function RtoCaseDetail({ detail, catalog }: { detail: RtoCaseDeta
             <Row label="Invoice no." value={c.invoice_no} />
             <Row label="Dispatch date" value={c.dispatch_date} />
             <Row label="Cancel date" value={c.cancel_date} />
-            <Row label="Arrival date" value={c.arrival_date} />
+            <Row label="Expected delivery" value={c.expected_delivery} />
+            <Row label="Delivered" value={c.arrival_date} />
             <Row label="Owner" value={c.owner} />
             <Row label="Forward freight" value={money(c.forward_freight)} />
             <Row label="Return freight" value={money(c.return_freight)} />
             <Row label="Vendor recovery" value={money(c.vendor_recovery)} />
           </dl>
+          {isAdmin && !delivered && (
+            <div className="mt-3 flex items-center gap-2 rounded-[10px] border border-[var(--panel-border)] p-2">
+              <input
+                className={field}
+                type="date"
+                value={deliveredDate}
+                onChange={(e) => setDeliveredDate(e.target.value)}
+              />
+              <button type="button" disabled={busy} onClick={markDelivered} className="btn btn-primary shrink-0 px-2.5 py-1.5 text-xs">
+                Mark delivered
+              </button>
+            </div>
+          )}
           <div className="mt-3 flex items-center gap-2">
             <span className="badge badge-accent capitalize">{STATUS_LABEL[c.status]}</span>
+            {!delivered && <span className="badge bg-[var(--warn-soft-bg)] text-[var(--warn)]">Active</span>}
             {c.status !== "in_progress" && c.status !== "closed" && (
               <button type="button" disabled={busy} onClick={() => changeStatus("in_progress")} className="btn btn-ghost px-2.5 py-1 text-xs">
                 Mark in progress
@@ -118,8 +148,8 @@ export default function RtoCaseDetail({ detail, catalog }: { detail: RtoCaseDeta
         </div>
       </div>
 
-      <BatchLinesSection caseCode={c.case_code} lines={lines} catalog={catalog} />
-      <DispositionSection caseCode={c.case_code} log={log} lines={lines} />
+      <BatchLinesSection caseCode={c.case_code} lines={lines} catalog={catalog} delivered={delivered} isAdmin={isAdmin} />
+      <DispositionHistory log={log} />
       <PackagingSection
         caseCode={c.case_code}
         packaging={packaging}
@@ -182,10 +212,14 @@ function BatchLinesSection({
   caseCode,
   lines,
   catalog,
+  delivered,
+  isAdmin,
 }: {
   caseCode: string;
   lines: RtoCaseDetailData["lines"];
   catalog: CatalogItem[];
+  delivered: boolean;
+  isAdmin: boolean;
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
@@ -196,8 +230,6 @@ function BatchLinesSection({
   const [qtyReturned, setQtyReturned] = useState("");
   const [qtyDamaged, setQtyDamaged] = useState("");
   const [unitCost, setUnitCost] = useState("");
-  const [expiryDate, setExpiryDate] = useState("");
-  const [condition, setCondition] = useState<RtoCondition>("intact");
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -210,16 +242,12 @@ function BatchLinesSection({
         qtyReturned: Number(qtyReturned),
         qtyDamaged: qtyDamaged ? Number(qtyDamaged) : 0,
         unitCost: unitCost ? Number(unitCost) : 0,
-        expiryDate: expiryDate || null,
-        condition,
       });
       setSku("");
       setBatchNo("");
       setQtyReturned("");
       setQtyDamaged("");
       setUnitCost("");
-      setExpiryDate("");
-      setCondition("intact");
       setAdding(false);
       router.refresh();
     } catch (e) {
@@ -259,16 +287,9 @@ function BatchLinesSection({
             <input className={field} type="number" min="0" placeholder="Qty damaged" value={qtyDamaged} onChange={(e) => setQtyDamaged(e.target.value)} />
             <input className={field} type="number" min="0" step="0.01" placeholder="Unit cost" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} />
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <input className={field} type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} placeholder="Expiry date" />
-            <select className={field} value={condition} onChange={(e) => setCondition(e.target.value as RtoCondition)}>
-              {RTO_CONDITIONS.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <p className="text-xs text-[var(--text-muted)]">
+            Manufacturing/expiry date aren&apos;t needed yet — only once this line is marked Reuse.
+          </p>
           <button type="submit" disabled={busy} className="btn btn-primary w-full px-3 py-2 text-sm">
             {busy ? "Adding…" : "Add batch line"}
           </button>
@@ -279,146 +300,135 @@ function BatchLinesSection({
         <p className="text-sm text-[var(--text-muted)]">None yet.</p>
       ) : (
         lines.map((l) => (
-          <div key={l.id} className="flex items-center gap-2.5 rounded-[10px] border border-[var(--panel-border)] px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1">
-              <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{l.batch_no}</span>
-              <span className="ml-2 text-[var(--text-secondary)]">{catalogName(catalog, l.sku) ?? l.sku}</span>
-              <span className="ml-2 text-xs text-[var(--text-muted)]">
-                {l.qty_returned} returned{l.qty_damaged > 0 ? ` · ${l.qty_damaged} damaged` : ""}
-              </span>
-            </span>
-            <span className="shrink-0 rounded-full bg-[var(--c-rose-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--c-rose)]">
-              {RTO_CONDITIONS.find((c) => c.value === l.condition)?.label ?? l.condition}
-            </span>
-          </div>
+          <BatchLineRow key={l.id} caseCode={caseCode} line={l} catalog={catalog} delivered={delivered} isAdmin={isAdmin} />
         ))
       )}
     </SectionShell>
   );
 }
 
-function DispositionSection({
+function BatchLineRow({
   caseCode,
-  log,
-  lines,
+  line: l,
+  catalog,
+  delivered,
+  isAdmin,
 }: {
   caseCode: string;
-  log: RtoCaseDetailData["log"];
-  lines: RtoCaseDetailData["lines"];
+  line: RtoCaseDetailData["lines"][number];
+  catalog: CatalogItem[];
+  delivered: boolean;
+  isAdmin: boolean;
 }) {
   const router = useRouter();
-  const [adding, setAdding] = useState(false);
+  const [reusing, setReusing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [batchNo, setBatchNo] = useState("");
-  const [action, setAction] = useState<RtoAction>("resold");
-  const [channel, setChannel] = useState("");
-  const [qty, setQty] = useState("");
-  const [cashReceived, setCashReceived] = useState("");
-  const [otherCost, setOtherCost] = useState("");
-  const [addToStock, setAddToStock] = useState(false);
+  const [mfgDate, setMfgDate] = useState(l.mfg_date ?? "");
+  const [expiryDate, setExpiryDate] = useState(l.expiry_date ?? "");
 
-  const selectedLine = lines.find((l) => l.batch_no === batchNo);
-  const canAddToStock = selectedLine?.condition === "intact";
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function decide(decision: "reuse" | "trash") {
     setBusy(true);
     setError(null);
     try {
-      await post(`/api/rto/${caseCode}/log`, {
-        batchNo,
-        action,
-        channel: channel || null,
-        qty: Number(qty),
-        cashReceived: cashReceived ? Number(cashReceived) : 0,
-        otherCost: otherCost ? Number(otherCost) : 0,
-        addToStock: canAddToStock && addToStock,
+      await post(`/api/rto/${caseCode}/decide`, {
+        batchNo: l.batch_no,
+        decision,
+        mfgDate: mfgDate || null,
+        expiryDate: expiryDate || null,
       });
-      setBatchNo("");
-      setQty("");
-      setCashReceived("");
-      setOtherCost("");
-      setAddToStock(false);
-      setAdding(false);
+      setReusing(false);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not log disposition");
+      setError(e instanceof Error ? e.message : "Could not record the decision");
     } finally {
       setBusy(false);
     }
   }
 
+  const canDecide = isAdmin && delivered && !l.decision;
+
   return (
-    <SectionShell
-      title="Disposition log"
-      count={log.length}
-      adding={adding}
-      onToggle={() => setAdding((a) => !a)}
-      form={
-        <form onSubmit={submit} className="space-y-2.5">
+    <div className="rounded-[10px] border border-[var(--panel-border)] px-3 py-2 text-sm">
+      <div className="flex items-center gap-2.5">
+        <span className="min-w-0 flex-1">
+          <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{l.batch_no}</span>
+          <span className="ml-2 text-[var(--text-secondary)]">{catalogName(catalog, l.sku) ?? l.sku}</span>
+          <span className="ml-2 text-xs text-[var(--text-muted)]">
+            {l.qty_returned} returned{l.qty_damaged > 0 ? ` · ${l.qty_damaged} damaged` : ""}
+          </span>
+        </span>
+        {l.decision ? (
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+              l.decision === "reuse" ? "bg-[var(--ok-soft-bg)] text-[var(--ok)]" : "bg-[var(--c-rose-soft)] text-[var(--c-rose)]"
+            }`}
+          >
+            {l.decision === "reuse" ? "Reused" : "Trashed"}
+          </span>
+        ) : !delivered ? (
+          <span className="shrink-0 text-xs text-[var(--text-muted)]">Awaiting delivery</span>
+        ) : (
+          isAdmin && (
+            <div className="flex shrink-0 gap-1.5">
+              <button type="button" disabled={busy} onClick={() => setReusing((r) => !r)} className="btn btn-ghost px-2 py-1 text-xs">
+                Reuse
+              </button>
+              <button type="button" disabled={busy} onClick={() => decide("trash")} className="btn btn-ghost px-2 py-1 text-xs">
+                Trash
+              </button>
+            </div>
+          )
+        )}
+      </div>
+      {l.decision === "reuse" && (l.mfg_date || l.expiry_date) && (
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
+          {l.mfg_date && `Mfd ${l.mfg_date}`}
+          {l.mfg_date && l.expiry_date && " · "}
+          {l.expiry_date && `Expires ${l.expiry_date}`}
+        </p>
+      )}
+      {canDecide && reusing && (
+        <div className="mt-2 space-y-2 border-t border-[var(--panel-border)] pt-2">
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <div className="grid grid-cols-2 gap-2.5">
-            <select
-              className={field}
-              value={batchNo}
-              onChange={(e) => {
-                setBatchNo(e.target.value);
-                setAddToStock(false);
-              }}
-              required
-            >
-              <option value="">Batch no…</option>
-              {Array.from(new Set(lines.map((l) => l.batch_no))).map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-            <select className={field} value={action} onChange={(e) => setAction(e.target.value as RtoAction)}>
-              {RTO_ACTIONS.map((a) => (
-                <option key={a.value} value={a.value}>
-                  {a.label}
-                </option>
-              ))}
-            </select>
+            <label className="flex flex-col gap-1">
+              <span className="field-label">Mfg. date</span>
+              <input className={field} type="date" value={mfgDate} onChange={(e) => setMfgDate(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="field-label">Expiry date</span>
+              <input className={field} type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
+            </label>
           </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <select className={field} value={channel} onChange={(e) => setChannel(e.target.value)}>
-              <option value="">No channel…</option>
-              {RTO_CHANNELS.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <input className={field} type="number" min="1" placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} required />
-          </div>
-          <div className="grid grid-cols-2 gap-2.5">
-            <input className={field} type="number" min="0" step="0.01" placeholder="Cash received" value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} />
-            <input className={field} type="number" min="0" step="0.01" placeholder="Other cost" value={otherCost} onChange={(e) => setOtherCost(e.target.value)} />
-          </div>
-          <label className={`flex items-center gap-2 text-xs ${canAddToStock ? "text-[var(--text-secondary)]" : "text-[var(--text-muted)]"}`}>
-            <input
-              type="checkbox"
-              checked={addToStock}
-              disabled={!canAddToStock}
-              onChange={(e) => setAddToStock(e.target.checked)}
-            />
-            {canAddToStock
-              ? "Add this qty back to sellable stock"
-              : "Add back to stock — only for intact batch lines"}
-          </label>
-          <button type="submit" disabled={busy} className="btn btn-primary w-full px-3 py-2 text-sm">
-            {busy ? "Logging…" : "Log disposition"}
+          <button
+            type="button"
+            disabled={busy || !mfgDate || !expiryDate}
+            onClick={() => decide("reuse")}
+            className="btn btn-primary w-full px-3 py-1.5 text-xs"
+          >
+            {busy ? "Saving…" : "Confirm reuse"}
           </button>
-        </form>
-      }
-    >
-      {log.length === 0 ? (
-        <p className="text-sm text-[var(--text-muted)]">None yet.</p>
-      ) : (
-        log.map((d) => (
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Read-only history of the disposition log — Reuse/Trash (via BatchLinesSection)
+ * is how new entries get made now; the detailed 7-action form that used to live
+ * here is retired from the admin flow, but old cases' entries still show.
+ */
+function DispositionHistory({ log }: { log: RtoCaseDetailData["log"] }) {
+  if (log.length === 0) return null;
+  return (
+    <section className="card p-4">
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        Disposition history ({log.length})
+      </h2>
+      <div className="mt-3 space-y-1.5">
+        {log.map((d) => (
           <div key={d.id} className="flex items-center gap-2.5 rounded-[10px] border border-[var(--panel-border)] px-3 py-2 text-sm">
             <span className="min-w-0 flex-1">
               <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{d.batch_no}</span>
@@ -434,9 +444,9 @@ function DispositionSection({
             </span>
             <span className="shrink-0 text-xs text-[var(--text-muted)]">{money(d.cash_received)}</span>
           </div>
-        ))
-      )}
-    </SectionShell>
+        ))}
+      </div>
+    </section>
   );
 }
 

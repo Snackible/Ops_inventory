@@ -1,4 +1,4 @@
-import { getCaseDetail, setCaseStatus, type RtoStatus } from "@/lib/rto";
+import { getCaseDetail, setCaseStatus, markDelivered, type RtoStatus } from "@/lib/rto";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
@@ -7,6 +7,7 @@ const STATUSES = new Set<RtoStatus>(["open", "in_progress", "closed"]);
 // GET   /api/rto/:code — the case with its batch lines, disposition log,
 //   packaging log and computed P&L.
 // PATCH /api/rto/:code  { status: "open"|"in_progress"|"closed" } — operator or admin.
+//   or { deliveredDate } — admin only, marks the case delivered.
 export async function GET(_req: Request, { params }: { params: Promise<{ code: string }> }) {
   return route(async () => {
     const { code } = await params;
@@ -20,10 +21,22 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
   return route(async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
-    if (!can(user, "operator", "admin")) return fail("Operator or admin only", 403);
     const { code } = await params;
     const b = await req.json().catch(() => null);
-    if (!b || !STATUSES.has(b.status)) return fail("Invalid status");
+    if (!b) return fail("Invalid body");
+
+    if (b.deliveredDate !== undefined) {
+      if (!can(user, "admin")) return fail("Admin only", 403);
+      try {
+        const rtoCase = await markDelivered(code, { deliveredDate: b.deliveredDate ?? null, by: user.username });
+        return ok({ case: rtoCase });
+      } catch (e) {
+        return fail(e instanceof Error ? e.message : "Could not mark delivered");
+      }
+    }
+
+    if (!can(user, "operator", "admin")) return fail("Operator or admin only", 403);
+    if (!STATUSES.has(b.status)) return fail("Invalid status");
     try {
       const rtoCase = await setCaseStatus(code, b.status, { actor: user.username });
       return ok({ case: rtoCase });

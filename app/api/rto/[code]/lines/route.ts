@@ -5,7 +5,9 @@ import { ok, fail, route } from "@/lib/api";
 const CONDITIONS = new Set<RtoCondition>(["intact", "outer_damaged", "primary_damaged"]);
 
 // POST /api/rto/:code/lines — { sku, batchNo, mfgDate?, expiryDate?, qtyShipped?,
-//   qtyReturned, qtyDamaged?, unitCost?, condition, qcDecision?, qcApprover? }
+//   qtyReturned, qtyDamaged?, unitCost?, condition?, qcDecision?, qcApprover? }
+//   mfgDate/expiryDate/condition aren't required here — only once the batch line
+//   is decided Reuse or Trash (POST /api/rto/:code/decide).
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
   return route(async () => {
     const user = await getSessionUser();
@@ -14,7 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     const { code } = await params;
     const b = await req.json().catch(() => null);
     if (!b) return fail("Invalid body");
-    if (!CONDITIONS.has(b.condition)) return fail("Invalid condition");
+    if (b.condition != null && !CONDITIONS.has(b.condition)) return fail("Invalid condition");
     try {
       const line = await addBatchLine(code, {
         sku: String(b.sku ?? ""),
@@ -25,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
         qtyReturned: Number(b.qtyReturned),
         qtyDamaged: Number(b.qtyDamaged) || 0,
         unitCost: Number(b.unitCost) || 0,
-        condition: b.condition,
+        condition: b.condition ?? null,
         qcDecision: b.qcDecision ?? null,
         qcApprover: b.qcApprover ?? null,
       });

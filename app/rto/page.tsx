@@ -6,7 +6,7 @@ import PageHeader from "@/components/PageHeader";
 import RtoCaseForm from "@/components/RtoCaseForm";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { can, getCurrentUser } from "@/lib/session";
-import { listCases, type RtoCase } from "@/lib/rto";
+import { listCases, listActiveCases, getRtoAutofill, type RtoCase } from "@/lib/rto";
 import { getCatalog, type CatalogItem } from "@/lib/ratecard";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +61,17 @@ export default async function RtoPage() {
 
       <section className="mt-6">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          Active RTOs — awaiting delivery
+        </h2>
+        <div className="mt-2">
+          <Suspense fallback={<ListSkeleton rows={4} />}>
+            <ActiveCases />
+          </Suspense>
+        </div>
+      </section>
+
+      <section className="mt-6">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           Recent cases
         </h2>
         <div className="mt-2">
@@ -74,8 +85,51 @@ export default async function RtoPage() {
 }
 
 async function RtoCaseFormWithCatalog() {
-  const catalog = await safe(() => getCatalog(), [] as CatalogItem[]);
-  return <RtoCaseForm catalog={catalog} />;
+  const [catalog, autofill] = await Promise.all([
+    safe(() => getCatalog(), [] as CatalogItem[]),
+    safe(() => getRtoAutofill(), { vendors: [] as string[], owners: [] as string[] }),
+  ]);
+  return <RtoCaseForm catalog={catalog} vendors={autofill.vendors} owners={autofill.owners} />;
+}
+
+function CaseRow({ c }: { c: RtoCase }) {
+  return (
+    <li key={c.case_code}>
+      <Link
+        href={`/rto/${c.case_code}`}
+        className="card flex items-center gap-2.5 px-3 py-2 text-sm transition-colors hover:bg-[var(--app-bg-tint)]"
+      >
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--warn-soft-bg)] text-[var(--warn)]">
+          <ArrowUUpLeft size={14} weight="duotone" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{c.case_code}</span>
+          {c.vendor && <span className="ml-2 text-[var(--text-secondary)]">{c.vendor}</span>}
+          {c.reason && <span className="ml-2 text-xs text-[var(--text-muted)]">{c.reason}</span>}
+        </span>
+        <span className="ml-2 shrink-0 text-xs text-[var(--text-muted)]">
+          {c.arrival_date ? c.arrival_date : c.expected_delivery ? `Due ${c.expected_delivery}` : ""}
+        </span>
+        <span className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${STATUS_STYLE[c.status] ?? ""}`}>
+          {STATUS_LABEL[c.status] ?? c.status}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+async function ActiveCases() {
+  const cases = await safe(() => listActiveCases(20), [] as RtoCase[]);
+  if (cases.length === 0) {
+    return <p className="text-sm text-[var(--text-muted)]">None — every registered case has been delivered.</p>;
+  }
+  return (
+    <ul className="space-y-1.5">
+      {cases.map((c) => (
+        <CaseRow key={c.case_code} c={c} />
+      ))}
+    </ul>
+  );
 }
 
 async function RecentCases() {
@@ -86,25 +140,7 @@ async function RecentCases() {
   return (
     <ul className="space-y-1.5">
       {cases.map((c) => (
-        <li key={c.case_code}>
-          <Link
-            href={`/rto/${c.case_code}`}
-            className="card flex items-center gap-2.5 px-3 py-2 text-sm transition-colors hover:bg-[var(--app-bg-tint)]"
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-[var(--warn-soft-bg)] text-[var(--warn)]">
-              <ArrowUUpLeft size={14} weight="duotone" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{c.case_code}</span>
-              {c.vendor && <span className="ml-2 text-[var(--text-secondary)]">{c.vendor}</span>}
-              {c.reason && <span className="ml-2 text-xs text-[var(--text-muted)]">{c.reason}</span>}
-            </span>
-            <span className="ml-2 shrink-0 text-xs text-[var(--text-muted)]">{c.arrival_date}</span>
-            <span className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${STATUS_STYLE[c.status] ?? ""}`}>
-              {STATUS_LABEL[c.status] ?? c.status}
-            </span>
-          </Link>
-        </li>
+        <CaseRow key={c.case_code} c={c} />
       ))}
     </ul>
   );
