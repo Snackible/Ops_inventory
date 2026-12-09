@@ -4,6 +4,14 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.4.5 — 2026-12-09
+
+- Dispatch now carries a channel (B2B, Ecom, GT/MT, Other), since not every
+  dispatch is a B2B order. The B2B order picker (the Delivery Tracker mirror)
+  only shows, and only an order ref is ever saved, for the "b2b" channel — the
+  other channels are logged here and never touch that sheet. Recent dispatches
+  and the admin dispatch-edit panel show the channel.
+
 ## 1.4.4 — 2026-12-09
 
 - Dispatch opens to operators, not just admin (new "Dispatch" nav tab), so

@@ -82,6 +82,7 @@ async function RecentDispatches() {
         <li key={d.dispatch_code} className="card flex items-center justify-between px-3 py-2 text-sm">
           <span className="min-w-0">
             <span className="font-mono text-xs text-[var(--accent-soft-fg)]">{d.dispatch_code}</span>
+            <span className="ml-2 text-[10px] font-semibold uppercase text-[var(--text-muted)]">{d.channel}</span>
             {d.customer_ref && <span className="ml-2 text-[var(--text-secondary)]">{d.customer_ref}</span>}
           </span>
           <span className="ml-2 shrink-0 text-xs text-[var(--text-muted)]">

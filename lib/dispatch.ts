@@ -7,10 +7,19 @@ import { getOldestPackedRun, takePackedStock, getPackedStockBySku } from "./pack
 // and loose cartons (which draw packed bags from M0/M4 with carton FIFO). M6 owns
 // dispatches + dispatch_lines.
 
+export type DispatchChannel = "b2b" | "ecom" | "gtmt" | "other";
+export const DISPATCH_CHANNELS: { value: DispatchChannel; label: string }[] = [
+  { value: "b2b", label: "B2B" },
+  { value: "ecom", label: "Ecom" },
+  { value: "gtmt", label: "GT/MT" },
+  { value: "other", label: "Other" },
+];
+
 export interface Dispatch {
   id: number;
   dispatch_code: string;
   seq: number;
+  channel: DispatchChannel;
   customer_ref: string | null;
   order_ref: string | null;
   courier: string | null;
@@ -45,7 +54,7 @@ export async function listDispatches(limit = 50): Promise<Dispatch[]> {
   const sql = getDb();
   const lim = Math.min(Math.max(limit, 1), 500);
   return (await sql`
-    select id, dispatch_code, seq, customer_ref, order_ref, courier, tracking_no,
+    select id, dispatch_code, seq, channel, customer_ref, order_ref, courier, tracking_no,
       invoice_no, note, dispatched_by, created_at
     from dispatches order by created_at desc limit ${lim}
   `) as Dispatch[];
@@ -64,7 +73,7 @@ export async function getDispatch(
 ): Promise<{ dispatch: Dispatch; lines: DispatchLineRow[] } | null> {
   const sql = getDb();
   const rows = (await sql`
-    select id, dispatch_code, seq, customer_ref, order_ref, courier, tracking_no,
+    select id, dispatch_code, seq, channel, customer_ref, order_ref, courier, tracking_no,
       invoice_no, note, dispatched_by, created_at
     from dispatches where dispatch_code = ${code}
   `) as Dispatch[];
@@ -171,6 +180,7 @@ async function consumeCartons(
 }
 
 export async function createDispatch(input: {
+  channel?: DispatchChannel;
   customerRef?: string | null;
   orderRef?: string | null;
   courier?: string | null;
@@ -214,12 +224,12 @@ export async function createDispatch(input: {
   const dispatchCode = `DSP-${String(seq).padStart(5, "0")}`;
 
   const rows = (await sql`
-    insert into dispatches (dispatch_code, seq, customer_ref, order_ref, courier,
+    insert into dispatches (dispatch_code, seq, channel, customer_ref, order_ref, courier,
       tracking_no, invoice_no, note, dispatched_by)
-    values (${dispatchCode}, ${seq}, ${input.customerRef ?? null}, ${input.orderRef ?? null},
+    values (${dispatchCode}, ${seq}, ${input.channel ?? "b2b"}, ${input.customerRef ?? null}, ${input.orderRef ?? null},
       ${input.courier ?? null}, ${input.trackingNo ?? null}, ${input.invoiceNo ?? null},
       ${input.note ?? null}, ${input.dispatchedBy ?? null})
-    returning id, dispatch_code, seq, customer_ref, order_ref, courier, tracking_no,
+    returning id, dispatch_code, seq, channel, customer_ref, order_ref, courier, tracking_no,
       invoice_no, note, dispatched_by, created_at
   `) as Dispatch[];
 
@@ -253,7 +263,12 @@ export async function createDispatch(input: {
     actor: input.dispatchedBy ?? null,
     entityType: "dispatch",
     entityId: dispatchCode,
-    payload: { hampers: hamperCodes.length, cartonSkus: needBySku.size, courier: input.courier ?? null },
+    payload: {
+      channel: input.channel ?? "b2b",
+      hampers: hamperCodes.length,
+      cartonSkus: needBySku.size,
+      courier: input.courier ?? null,
+    },
   });
   await audit({
     actor: input.dispatchedBy ?? null,

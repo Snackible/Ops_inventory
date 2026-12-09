@@ -378,6 +378,7 @@ function EditDispatch() {
         <div className="card mt-4 space-y-3 p-4">
           <div className="text-xs text-[var(--text-muted)]">
             <span className="font-mono text-[var(--accent-soft-fg)]">{dispatch.dispatch_code}</span>
+            {dispatch.channel && <span className="ml-2 uppercase">{dispatch.channel}</span>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <label className="block">

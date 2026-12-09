@@ -5,6 +5,13 @@ import { useRouter } from "next/navigation";
 import { X } from "@phosphor-icons/react";
 import SearchableSelect from "./SearchableSelect";
 
+const CHANNELS: { value: string; label: string }[] = [
+  { value: "b2b", label: "B2B" },
+  { value: "ecom", label: "Ecom" },
+  { value: "gtmt", label: "GT/MT" },
+  { value: "other", label: "Other" },
+];
+
 export interface HamperOption {
   hamper_code: string;
   box_name: string;
@@ -50,6 +57,7 @@ export default function DispatchForm({
   orders: DeliveryOrderOption[];
 }) {
   const router = useRouter();
+  const [channel, setChannel] = useState("b2b");
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [cartons, setCartons] = useState<Carton[]>([]);
   const [orderRef, setOrderRef] = useState("");
@@ -69,7 +77,8 @@ export default function DispatchForm({
     try {
       const hamperCodes = hampers.filter((h) => chosen[h.hamper_code]).map((h) => h.hamper_code);
       const data = await post("/api/dispatch", {
-        orderRef: orderRef || null,
+        channel,
+        orderRef: channel === "b2b" ? orderRef || null : null,
         customerRef: customerRef || null,
         courier: courier || null,
         trackingNo: trackingNo || null,
@@ -105,6 +114,24 @@ export default function DispatchForm({
           Logged <span className="font-mono font-semibold">{created}</span>.
         </div>
       )}
+
+      <label className="flex flex-col gap-1">
+        <span className="field-label">Channel</span>
+        <select
+          className={field}
+          value={channel}
+          onChange={(e) => {
+            setChannel(e.target.value);
+            if (e.target.value !== "b2b") setOrderRef("");
+          }}
+        >
+          {CHANNELS.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <div>
         <span className="field-label">Approved hampers</span>
@@ -171,7 +198,7 @@ export default function DispatchForm({
         </button>
       </div>
 
-      {orders.length > 0 && (
+      {channel === "b2b" && orders.length > 0 && (
         <label className="flex flex-col gap-1">
           <span className="field-label">B2B order (optional)</span>
           <SearchableSelect
