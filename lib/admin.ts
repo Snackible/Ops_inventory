@@ -459,13 +459,17 @@ export interface WastageSummary {
   avgLossPct: number; // weight-weighted, not a mean of percentages
   flaggedRuns: number;
   byItem: WastageItemRow[];
+  // Packaging scrapped while handling RTO cases (count, not kg — a different
+  // kind of waste than packing loss, so it's kept as its own number rather
+  // than folded into totalLossKg).
+  rtoPackagingScrapped: number;
 }
 
 export async function getWastageAnalysis(from: string, to: string): Promise<WastageSummary> {
   const sql = getDb();
   const toTs = `${to}T23:59:59.999`;
 
-  const [rows, names] = await Promise.all([
+  const [rows, names, rtoScrapped] = await Promise.all([
     sql`
       select flavour_code,
              count(*)::int as runs,
@@ -478,9 +482,15 @@ export async function getWastageAnalysis(from: string, to: string): Promise<Wast
       group by flavour_code
     `,
     sql`select distinct flavour_code, product_name from batches`,
+    sql`
+      select coalesce(sum(qty_scrapped), 0)::int as scrapped
+      from rto_packaging_log
+      where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
+    `,
   ]) as [
     { flavour_code: string; runs: number; consumed_kg: number; loss_kg: number; flagged: number }[],
     { flavour_code: string; product_name: string }[],
+    { scrapped: number }[],
   ];
 
   const nameMap = new Map(names.map((n) => [n.flavour_code, n.product_name]));
@@ -508,6 +518,7 @@ export async function getWastageAnalysis(from: string, to: string): Promise<Wast
     avgLossPct: totalConsumedKg > 0 ? (totalLossKg / totalConsumedKg) * 100 : 0,
     flaggedRuns,
     byItem,
+    rtoPackagingScrapped: rtoScrapped[0]?.scrapped ?? 0,
   };
 }
 

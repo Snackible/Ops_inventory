@@ -439,6 +439,15 @@ export default function AdminDashboard({
                         · <span className="font-semibold text-[var(--danger)]">{wastage.flaggedRuns} over 1%</span>
                       </>
                     )}
+                    {wastage.rtoPackagingScrapped > 0 && (
+                      <>
+                        {" "}
+                        ·{" "}
+                        <span className="font-semibold text-[var(--warn)]">
+                          {wastage.rtoPackagingScrapped} packaging scrapped (RTO)
+                        </span>
+                      </>
+                    )}
                   </div>
                   {/* loss-rate meter vs the 1% target */}
                   <div className="mt-3">
