@@ -4,6 +4,20 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.8.1 — 2026-12-11
+
+- Packing now has an admin-only "Active packing — on the floor now"
+  section: every run checked out but not yet returned, with how much
+  bulk is out, who has it, how long it's been out, and a FIFO flag.
+  Read-only oversight — operators still act on these under "Awaiting
+  return."
+- Fixes from re-examining 1.8.0: manual raw-stock entry no longer
+  crashes (it was hitting the batch-code and flavour-FK rules and firing
+  a false "arrival pending" alert); voiding a packed manual entry now
+  refuses if those bags were already used instead of pushing the ledger
+  negative; RTO reuse of a zero-qty line is blocked before any write;
+  and QC's accept-to-print label tab no longer gets popup-blocked.
+
 ## 1.8.0 — 2026-12-11
 
 - QC/admin: accepting a batch now opens its label (QR) in a new tab,

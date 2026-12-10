@@ -4,6 +4,7 @@ import AppShell from "@/components/AppShell";
 import PageHeader from "@/components/PageHeader";
 import PackForm from "@/components/PackForm";
 import PackReturns from "@/components/PackReturns";
+import ActivePacking from "@/components/ActivePacking";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser } from "@/lib/session";
 import { getOpenBatches } from "@/lib/batches";
@@ -33,6 +34,19 @@ export default async function PackPage() {
         Icon={Cube}
       />
 
+      {user.role === "admin" && (
+        <section className="mt-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            Active packing — on the floor now
+          </h2>
+          <div className="mt-2">
+            <Suspense fallback={<ListSkeleton rows={3} />}>
+              <ActivePackingData />
+            </Suspense>
+          </div>
+        </section>
+      )}
+
       <div className="mt-5">
         <Suspense fallback={<FormSkeleton />}>
           <PackWorkArea />
@@ -51,6 +65,25 @@ export default async function PackPage() {
       </section>
     </AppShell>
   );
+}
+
+async function ActivePackingData() {
+  const [checkedOut, flavours] = await Promise.all([
+    safe(() => listCheckedOutRuns(), []),
+    safe(() => listFlavourCodes(), []),
+  ]);
+  const flavourName = new Map(flavours.map((f) => [f.code, f.name]));
+  const rows = checkedOut.map((r) => ({
+    run_code: r.run_code,
+    flavour_code: r.flavour_code,
+    flavour_name: flavourName.get(r.flavour_code) ?? "",
+    bulk_out_kg: Math.round(r.sources.reduce((sum, s) => sum + Number(s.input_kg), 0) * 100) / 100,
+    packed_by: r.packed_by,
+    checked_out_at: r.created_at,
+    fifo_skipped: r.fifo_skipped,
+    batch_codes: r.sources.map((s) => s.batch_code),
+  }));
+  return <ActivePacking rows={rows} />;
 }
 
 async function PackWorkArea() {
