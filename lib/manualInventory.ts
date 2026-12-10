@@ -5,8 +5,8 @@
 // become a way to make numbers say whatever's convenient.
 
 import { getDb } from "./db";
-import { registerBatch, decideBatch } from "./batches";
 import { addPackedStock } from "./packedStock";
+import { getFlavourCode } from "./flavourCodes";
 import { audit } from "./audit";
 
 export type ManualEntryKind = "packed" | "raw";
@@ -72,17 +72,30 @@ export async function addManualInventoryEntries(input: {
         reason: "manual_entry",
       });
     } else {
+      // Raw bulk. We create an accepted batch directly rather than going through
+      // registerBatch/decideBatch: those build a vendor-numbered batch code (no
+      // vendor here) and fire an "arrival pending" notification, neither of which
+      // fits a manual correction. The flavour FK must still be satisfied, so the
+      // code has to already exist — caught here with a clear message, not a raw
+      // FK error. Code format MAN-NNNNN keeps these visibly distinct from real
+      // vendor lots.
       if (!line.flavourCode) throw new Error("Flavour code is required for a raw-stock line");
-      const batch = await registerBatch({
-        flavourCode: line.flavourCode,
-        vendorCode: "MANUAL",
-        productName: line.productName || line.flavourCode,
-        quantityKg: line.qty,
-        arrivalDate: input.entryDate,
-        registeredBy: input.actor ?? null,
-      });
-      await decideBatch({ batchCode: batch.batch_code, decision: "accept", by: input.actor ?? null, note: input.reason });
-      refCode = batch.batch_code;
+      const flavour = await getFlavourCode(line.flavourCode);
+      if (!flavour) throw new Error(`Unknown flavour code "${line.flavourCode}" — add it under Master first`);
+      const seqRows = (await sql`select nextval('batch_seq') as seq`) as { seq: string }[];
+      const seq = Number(seqRows[0].seq);
+      refCode = `MAN-${String(seq).padStart(5, "0")}`;
+      await sql`
+        insert into batches (batch_code, seq, flavour_code, product_name, vendor_code,
+          quantity_kg, arrival_date, status, registered_by, decided_by, decided_at, decision_note)
+        values (${refCode}, ${seq}, ${flavour.code}, ${line.productName || flavour.name},
+          'MANUAL', ${line.qty}, ${input.entryDate}, 'accepted', ${input.actor ?? null},
+          ${input.actor ?? null}, now(), ${input.reason.trim()})
+      `;
+      await sql`
+        insert into batch_stock (batch_code, qty_kg, reason, actor)
+        values (${refCode}, ${line.qty}, 'manual_entry', ${input.actor ?? null})
+      `;
     }
 
     const rows = (await sql`
@@ -141,8 +154,17 @@ export async function voidManualInventoryEntry(input: { id: number; by?: string 
   if (entry.voided_at) throw new Error("Already voided");
 
   if (entry.kind === "packed") {
-    // addPackedStock only ever adds; a void is a negative counter-row, posted
-    // directly against the same run_code so the SKU's total nets back out.
+    // A void is a negative counter-row against the same run_code. But FIFO
+    // (getOldestPackedRun) may have already handed these bags to a hamper or
+    // dispatch, so check this run still holds the full amount — otherwise the
+    // void would push the run (and possibly the SKU) negative.
+    const remainingRows = (await sql`
+      select coalesce(sum(qty), 0)::int as remaining
+      from packed_stock where sku = ${entry.sku} and run_code = ${entry.ref_code}
+    `) as { remaining: number }[];
+    if ((remainingRows[0]?.remaining ?? 0) < Number(entry.qty)) {
+      throw new Error("These bags have already been used — can't be voided");
+    }
     await sql`
       insert into packed_stock (sku, run_code, qty, reason, actor)
       values (${entry.sku}, ${entry.ref_code}, ${-Number(entry.qty)}, 'manual_entry_void', ${input.by ?? null})

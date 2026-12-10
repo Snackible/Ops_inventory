@@ -94,7 +94,7 @@ export default function DecidedBatches({ batches }: { batches: Batch[] }) {
                 View photo
               </a>
             )}
-            <label className="btn cursor-pointer px-2.5 py-1 text-xs">
+            <label className="btn btn-ghost cursor-pointer px-2.5 py-1 text-xs">
               {uploading === b.batch_code ? "Uploading…" : b.decision_photo_url ? "Replace photo" : "Add a photo"}
               <input
                 type="file"

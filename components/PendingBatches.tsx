@@ -48,13 +48,17 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
   async function decide(code: string, decision: "accept" | "hold" | "reject") {
     setBusy(code);
     setError(null);
+    // Open the label tab synchronously, inside the click's user gesture — a
+    // window.open after the await is treated as a non-gesture popup and gets
+    // blocked. We point the already-open tab at the label once accept succeeds,
+    // and close it if the accept fails.
+    const labelWin = decision === "accept" ? window.open("", "_blank") : null;
     try {
       await patch(code, { decision, note: notes[code] || null, photoUrl: photoUrls[code] || null });
-      if (decision === "accept") {
-        window.open(`/inward/label/${code}`, "_blank", "noopener,noreferrer");
-      }
+      if (labelWin) labelWin.location.href = `/inward/label/${code}`;
       router.refresh();
     } catch (e) {
+      labelWin?.close();
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(null);

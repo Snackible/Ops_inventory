@@ -423,8 +423,16 @@ export async function decideBatchLine(
   if (!line) throw new Error("No batch line found for that batch number");
   if (line.decision) throw new Error(`This batch line was already marked ${line.decision}`);
 
-  if (input.decision === "reuse" && (!input.mfgDate || !input.expiryDate)) {
-    throw new Error("Manufacturing date and expiry date are required to reuse stock");
+  if (input.decision === "reuse") {
+    if (!input.mfgDate || !input.expiryDate) {
+      throw new Error("Manufacturing date and expiry date are required to reuse stock");
+    }
+    // Guard before any write: a zero-qty reuse would mark the line reused and log
+    // a disposition row, then fail at addPackedStock (qty must be positive),
+    // leaving a half-written state.
+    if (!(line.qty_returned > 0)) {
+      throw new Error("This batch line has no returned quantity to reuse");
+    }
   }
 
   const rows = (await sql`
