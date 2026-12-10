@@ -1,9 +1,18 @@
-import { getBatch, decideBatch, deleteAcceptedBatch, updateBatch, type BatchEditInput } from "@/lib/batches";
+import {
+  getBatch,
+  decideBatch,
+  deleteAcceptedBatch,
+  updateBatch,
+  addBatchDecisionPhoto,
+  type BatchEditInput,
+} from "@/lib/batches";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
 // GET    /api/inward/batches/:code
-// PATCH  /api/inward/batches/:code  { decision: "accept"|"hold"|"reject", note? }
+// PATCH  /api/inward/batches/:code  { decision: "accept"|"hold"|"reject", note?, photoUrl? }
+//                                or { photoUrl } alone - attach/replace a photo without
+//                                     changing status, any time, any role that can decide
 //                                or { edit: {productName?, mfgDate?, arrivalDate?,
 //                                     bestBefore?, poRef?, quantityKg?} } - admin only
 // DELETE /api/inward/batches/:code  - undo a mis-accepted lot, before anything's packed from it
@@ -39,6 +48,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
       return ok({ batch });
     }
 
+    if (!body?.decision && typeof body?.photoUrl === "string") {
+      const batch = await addBatchDecisionPhoto({ batchCode: code, photoUrl: body.photoUrl, by: user.username });
+      return ok({ batch });
+    }
+
     const decision = body?.decision;
     if (decision !== "accept" && decision !== "hold" && decision !== "reject") {
       return fail("decision must be accept, hold or reject");
@@ -48,6 +62,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
       decision,
       by: user.username,
       note: typeof body.note === "string" ? body.note : null,
+      photoUrl: typeof body.photoUrl === "string" ? body.photoUrl : null,
     });
     return ok({ batch });
   });

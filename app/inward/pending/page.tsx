@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ClipboardText } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
 import PageHeader from "@/components/PageHeader";
+import PillTabs from "@/components/PillTabs";
 import PendingBatches from "@/components/PendingBatches";
+import DecidedBatches from "@/components/DecidedBatches";
 import { ListSkeleton } from "@/components/Skeletons";
 import { getCurrentUser, can } from "@/lib/session";
 import { listBatches, type Batch } from "@/lib/batches";
@@ -43,9 +45,28 @@ export default async function PendingPage() {
       />
 
       <div className="mt-5">
-        <Suspense fallback={<ListSkeleton rows={4} />}>
-          <PendingData />
-        </Suspense>
+        <PillTabs
+          tabs={[
+            {
+              key: "pending",
+              label: "To check",
+              content: (
+                <Suspense fallback={<ListSkeleton rows={4} />}>
+                  <PendingData />
+                </Suspense>
+              ),
+            },
+            {
+              key: "history",
+              label: "Previously decided",
+              content: (
+                <Suspense fallback={<ListSkeleton rows={4} />}>
+                  <HistoryData />
+                </Suspense>
+              ),
+            },
+          ]}
+        />
       </div>
     </AppShell>
   );
@@ -64,4 +85,19 @@ async function PendingData() {
     );
   }
   return <PendingBatches batches={batches} />;
+}
+
+async function HistoryData() {
+  let batches: Batch[] = [];
+  try {
+    const [accepted, rejected] = await Promise.all([listBatches("accepted", 50), listBatches("rejected", 50)]);
+    batches = [...accepted, ...rejected].sort((a, b) => (a.decided_at ?? "").localeCompare(b.decided_at ?? "") * -1);
+  } catch {
+    return (
+      <div className="rounded-xl border border-[var(--warn)] bg-[var(--warn-soft-bg)] p-4 text-sm text-[var(--text-secondary)]">
+        Database not connected.
+      </div>
+    );
+  }
+  return <DecidedBatches batches={batches} />;
 }

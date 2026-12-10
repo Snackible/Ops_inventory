@@ -23,12 +23,36 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const [photoUploading, setPhotoUploading] = useState<string | null>(null);
+
+  async function onPhotoChange(code: string, e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoUploading(code);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/photos", { method: "POST", body: form });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.ok === false) throw new Error(json.error ?? `Upload failed (${res.status})`);
+      setPhotoUrls((p) => ({ ...p, [code]: json.data.photo.url }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't upload the photo");
+    } finally {
+      setPhotoUploading(null);
+    }
+  }
 
   async function decide(code: string, decision: "accept" | "hold" | "reject") {
     setBusy(code);
     setError(null);
     try {
-      await patch(code, { decision, note: notes[code] || null });
+      await patch(code, { decision, note: notes[code] || null, photoUrl: photoUrls[code] || null });
+      if (decision === "accept") {
+        window.open(`/inward/label/${code}`, "_blank", "noopener,noreferrer");
+      }
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -101,6 +125,31 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
             value={notes[b.batch_code] ?? ""}
             onChange={(e) => setNotes((n) => ({ ...n, [b.batch_code]: e.target.value }))}
           />
+
+          <label className="btn mt-2 flex w-full cursor-pointer items-center justify-center gap-2 border-2 border-dashed border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-xs font-semibold text-[var(--danger)]">
+            {photoUploading === b.batch_code
+              ? "Uploading…"
+              : photoUrls[b.batch_code]
+                ? "Photo attached — tap to replace"
+                : "Upload a photo (e.g. damage proof for reject)"}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => onPhotoChange(b.batch_code, e)}
+              disabled={photoUploading === b.batch_code}
+            />
+          </label>
+          {photoUrls[b.batch_code] && (
+            <a
+              href={photoUrls[b.batch_code]}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-block text-xs text-[var(--accent-soft-fg)] underline"
+            >
+              View uploaded photo
+            </a>
+          )}
 
           <div className="mt-2 flex gap-2">
             <button

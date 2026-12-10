@@ -4,6 +4,31 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.8.0 — 2026-12-11
+
+- QC/admin: accepting a batch now opens its label (QR) in a new tab,
+  ready to print, instead of needing a separate trip to find it.
+- Arrival checks now has a "Previously decided" tab alongside the
+  to-check queue, so accepted/held/rejected lots stay visible, not just
+  the pending ones.
+- A batch can now carry a photo — a prominent upload button next to
+  reject (for damage proof), and "add a photo" on any already-decided
+  lot, accepted included, any time.
+- RTO's page is now two tabs: Active (active cases + full case tracking)
+  and Add new (the registration form), instead of everything stacked.
+- New Inventory tab for admin (replaces Home's old redirect to the
+  dashboard — the Admin tab still reaches the dashboard separately):
+  what's on hand right now (raw, in-progress, packed by SKU), plus a
+  manual stock entry form. Manual entries are batch-style like RTO's
+  batch lines — one date and one mandatory reason per submission, any
+  number of packed/not-packed lines — and ride the same packed_stock/
+  batch ledgers as everything else, so they're real stock, not a side
+  note. Entries can be voided (reversed) later, never silently edited.
+- New daily EOD email (same Resend setup as RTO reminders) summarizing
+  the day's inward, packing, dispatch, wastage and manual entries — never
+  logins or other account activity — sent once a day, only when there
+  was something to report.
+
 ## 1.7.0 — 2026-12-09
 
 - Redesigned the RTO workflow: a case is now **registered** with an expected

@@ -23,6 +23,7 @@ export interface Batch {
   po_ref: string | null;
   label_photo_url: string | null;
   invoice_url: string | null;
+  decision_photo_url: string | null;
   status: BatchStatus;
   registered_by: string | null;
   decided_by: string | null;
@@ -37,7 +38,7 @@ export async function listBatches(status?: BatchStatus, limit = 100): Promise<Ba
   return (await sql`
     select id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
     from batches
@@ -52,7 +53,7 @@ export async function getBatch(batchCode: string): Promise<Batch | null> {
   const rows = (await sql`
     select id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
     from batches where batch_code = ${batchCode}
@@ -94,7 +95,7 @@ export async function registerBatch(input: {
     )
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
   `) as Batch[];
@@ -130,6 +131,7 @@ export async function decideBatch(input: {
   decision: "accept" | "hold" | "reject";
   by?: string | null;
   note?: string | null;
+  photoUrl?: string | null;
 }): Promise<Batch> {
   const current = await getBatch(input.batchCode);
   if (!current) throw new Error(`Unknown batch ${input.batchCode}`);
@@ -138,16 +140,18 @@ export async function decideBatch(input: {
 
   const status: BatchStatus =
     input.decision === "accept" ? "accepted" : input.decision === "hold" ? "held" : "rejected";
+  const photoUrl = input.photoUrl ?? current.decision_photo_url;
 
   const sql = getDb();
   const rows = (await sql`
     update batches
     set status = ${status}, decided_by = ${input.by ?? null},
-        decided_at = now(), decision_note = ${input.note ?? null}
+        decided_at = now(), decision_note = ${input.note ?? null},
+        decision_photo_url = ${photoUrl}
     where batch_code = ${input.batchCode}
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
   `) as Batch[];
@@ -184,6 +188,38 @@ export async function decideBatch(input: {
   await audit({
     actor: input.by ?? null,
     action: eventType,
+    entityType: "batch",
+    entityId: input.batchCode,
+    before: current,
+    after: updated,
+  });
+  return updated;
+}
+
+/** Attach (or replace) a photo on a batch regardless of its status — unlike
+ *  decideBatch, this never touches status/decision, so it works for an already
+ *  accepted or rejected batch too (e.g. adding a damage photo after the fact). */
+export async function addBatchDecisionPhoto(input: {
+  batchCode: string;
+  photoUrl: string;
+  by?: string | null;
+}): Promise<Batch> {
+  const current = await getBatch(input.batchCode);
+  if (!current) throw new Error(`Unknown batch ${input.batchCode}`);
+  const sql = getDb();
+  const rows = (await sql`
+    update batches set decision_photo_url = ${input.photoUrl}
+    where batch_code = ${input.batchCode}
+    returning id, batch_code, seq, flavour_code, product_name, vendor_code,
+      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
+      status, registered_by, decided_by, decided_at::text as decided_at,
+      decision_note, created_at::text as created_at
+  `) as Batch[];
+  const updated = rows[0];
+  await audit({
+    actor: input.by ?? null,
+    action: "batch.photo_added",
     entityType: "batch",
     entityId: input.batchCode,
     before: current,
@@ -301,7 +337,7 @@ export async function updateBatch(input: {
     where batch_code = ${input.batchCode}
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
-      best_before::text as best_before, po_ref, label_photo_url, invoice_url,
+      best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
   `) as Batch[];

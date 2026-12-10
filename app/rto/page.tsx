@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowUUpLeft } from "@phosphor-icons/react/ssr";
 import AppShell from "@/components/AppShell";
 import PageHeader from "@/components/PageHeader";
+import PillTabs from "@/components/PillTabs";
 import RtoCaseForm from "@/components/RtoCaseForm";
 import { FormSkeleton, ListSkeleton } from "@/components/Skeletons";
 import { can, getCurrentUser } from "@/lib/session";
@@ -51,35 +52,53 @@ export default async function RtoPage() {
         Icon={ArrowUUpLeft}
       />
 
-      {canAccept && (
-        <div className="mt-5">
-          <Suspense fallback={<FormSkeleton />}>
-            <RtoCaseFormWithCatalog />
-          </Suspense>
-        </div>
-      )}
-
-      <section className="mt-6">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Active RTOs — awaiting delivery
-        </h2>
-        <div className="mt-2">
-          <Suspense fallback={<ListSkeleton rows={4} />}>
-            <ActiveCases />
-          </Suspense>
-        </div>
-      </section>
-
-      <section className="mt-6">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Recent cases
-        </h2>
-        <div className="mt-2">
-          <Suspense fallback={<ListSkeleton rows={4} />}>
-            <RecentCases />
-          </Suspense>
-        </div>
-      </section>
+      <div className="mt-5">
+        <PillTabs
+          tabs={[
+            {
+              key: "active",
+              label: "Active",
+              content: (
+                <>
+                  <section>
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                      Active RTOs — awaiting delivery
+                    </h2>
+                    <div className="mt-2">
+                      <Suspense fallback={<ListSkeleton rows={4} />}>
+                        <ActiveCases />
+                      </Suspense>
+                    </div>
+                  </section>
+                  <section className="mt-6">
+                    <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                      Recent cases — tracking
+                    </h2>
+                    <div className="mt-2">
+                      <Suspense fallback={<ListSkeleton rows={4} />}>
+                        <RecentCases />
+                      </Suspense>
+                    </div>
+                  </section>
+                </>
+              ),
+            },
+            ...(canAccept
+              ? [
+                  {
+                    key: "new",
+                    label: "Add new",
+                    content: (
+                      <Suspense fallback={<FormSkeleton />}>
+                        <RtoCaseFormWithCatalog />
+                      </Suspense>
+                    ),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </div>
     </AppShell>
   );
 }

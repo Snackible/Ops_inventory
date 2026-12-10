@@ -4,12 +4,12 @@ import { getCurrentUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-// Landing. Admins live on the dashboard (/admin); operators and QC reach their
-// work from the bar below, so home is just a quiet welcome for them.
+// Landing. Admins live on Inventory now (/inventory); operators and QC reach
+// their work from the bar below, so home is just a quiet welcome for them.
 
 export default async function Home() {
   const user = await getCurrentUser();
-  if (user.role === "admin") redirect("/admin");
+  if (user.role === "admin") redirect("/inventory");
   const first = user.displayName.split(" ")[0];
 
   return (
