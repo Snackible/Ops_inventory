@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import KgInput from "./KgInput";
 
 // Admin correction tool for four kinds of past entries. Each tab loads one
 // record by its code and PATCHes only the fields that change — the actual
@@ -146,12 +147,10 @@ function EditBatch() {
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="field-label">Quantity (kg)</span>
-              <input
-                type="number"
-                step="0.001"
+              <KgInput
                 className="field mt-1 w-full"
                 value={batch.quantity_kg ?? ""}
-                onChange={(e) => setBatch({ ...batch, quantity_kg: e.target.value })}
+                onChange={(quantity_kg) => setBatch({ ...batch, quantity_kg })}
               />
             </label>
             <label className="block">
@@ -566,12 +565,10 @@ function EditPackingRun() {
                     <span className="font-mono text-xs text-[var(--text-secondary)]">
                       {s.batch_code} <span className="text-[var(--text-muted)]">/ {s.input_kg} kg taken</span>
                     </span>
-                    <input
-                      type="number"
-                      step="0.001"
-                      className="field w-24 px-2 py-1 text-right text-xs"
+                    <KgInput
+                      className="field w-32 px-2 py-1 text-xs"
                       value={leftovers[s.batch_code] ?? ""}
-                      onChange={(e) => setLeftovers({ ...leftovers, [s.batch_code]: e.target.value })}
+                      onChange={(v) => setLeftovers({ ...leftovers, [s.batch_code]: v })}
                     />
                   </li>
                 ))}

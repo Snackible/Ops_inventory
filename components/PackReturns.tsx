@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Warning } from "@phosphor-icons/react";
+import KgInput from "./KgInput";
 
 // Step 2 of packing: a run that's been checked out (bulk taken, nothing packed
 // yet) shows up here until it's returned — leftover weighed back in, pack size
@@ -118,17 +119,14 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
                   {run.sources.map((s) => (
                     <label key={s.batch_code} className="flex flex-col gap-1">
                       <span className={label}>Leftover from {s.batch_code} (kg)</span>
-                      <input
+                      <KgInput
                         className={field}
-                        type="number"
-                        min="0"
                         max={s.input_kg}
-                        step="0.001"
                         value={leftovers[run.run_code]?.[s.batch_code] ?? ""}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           setLeftovers((cur) => ({
                             ...cur,
-                            [run.run_code]: { ...cur[run.run_code], [s.batch_code]: e.target.value },
+                            [run.run_code]: { ...cur[run.run_code], [s.batch_code]: v },
                           }))
                         }
                       />

@@ -6,6 +6,7 @@ import { UploadSimple, X } from "@phosphor-icons/react";
 import { anyMatch } from "@/lib/textMatch";
 import { poCardOptions, vendorDigits, type POCard } from "@/lib/poCardMatch";
 import SearchableSelect, { type SearchableOption } from "./SearchableSelect";
+import KgInput from "./KgInput";
 
 // Register a bulk lot. Flavours and vendors are passed in from the server (M2
 // master data). On submit the server generates the batch code; we just show it.
@@ -494,15 +495,7 @@ export default function InwardForm({
 
         <label className="flex flex-col gap-1">
           <span className={label}>Quantity (kg)</span>
-          <input
-            className={field}
-            type="number"
-            min="0"
-            step="0.01"
-            value={quantityKg}
-            onChange={(e) => setQuantityKg(e.target.value)}
-            required
-          />
+          <KgInput className={field} value={quantityKg} onChange={setQuantityKg} required />
         </label>
 
         <label className="flex flex-col gap-1">

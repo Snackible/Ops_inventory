@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CatalogItem } from "@/lib/ratecard";
 import type { FlavourCode } from "@/lib/flavourCodes";
+import KgInput from "./KgInput";
 
 const field = "field";
 
@@ -188,15 +189,19 @@ export default function ManualEntryForm({ catalog, flavours }: { catalog: Catalo
               )}
               <label className="flex flex-col gap-1">
                 <span className="field-label">{l.kind === "packed" ? "Qty (bags)" : "Qty (kg)"}</span>
-                <input
-                  className={field}
-                  type="number"
-                  min="0"
-                  step={l.kind === "packed" ? "1" : "0.01"}
-                  value={l.qty}
-                  onChange={(e) => updateLine(i, { qty: e.target.value })}
-                  required
-                />
+                {l.kind === "packed" ? (
+                  <input
+                    className={field}
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={l.qty}
+                    onChange={(e) => updateLine(i, { qty: e.target.value })}
+                    required
+                  />
+                ) : (
+                  <KgInput className={field} value={l.qty} onChange={(qty) => updateLine(i, { qty })} required />
+                )}
               </label>
             </div>
           </div>

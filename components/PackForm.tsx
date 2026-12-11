@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, X } from "@phosphor-icons/react";
 import SearchableSelect from "./SearchableSelect";
+import KgInput from "./KgInput";
 
 // Step 1 of packing: check bulk kg out of an accepted batch. Batches come from
 // the server (M3 accepted + open stock, oldest-arrival first). Soft FIFO: if you
@@ -298,15 +299,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
 
       <label className="flex flex-col gap-1">
         <span className={label}>Bulk taken (kg)</span>
-        <input
-          className={field}
-          type="number"
-          min="0"
-          step="0.001"
-          value={input1}
-          onChange={(e) => setInput1(e.target.value)}
-          required
-        />
+        <KgInput className={field} value={input1} onChange={setInput1} required />
       </label>
 
       {twoPart && (
@@ -322,15 +315,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
           </label>
           <label className="flex flex-col gap-1">
             <span className={label}>Chips taken (kg)</span>
-            <input
-              className={field}
-              type="number"
-              min="0"
-              step="0.001"
-              value={input2}
-              onChange={(e) => setInput2(e.target.value)}
-              required
-            />
+            <KgInput className={field} value={input2} onChange={setInput2} required />
           </label>
         </>
       )}
