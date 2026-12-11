@@ -6,7 +6,7 @@ const CONDITIONS = new Set<RtoCondition>(["intact", "outer_damaged", "primary_da
 
 // POST /api/rto/:code/lines — { sku, batchNo, mfgDate?, expiryDate?, qtyShipped?,
 //   qtyReturned, qtyDamaged?, unitCost?, condition?, qcDecision?, qcApprover? }
-//   mfgDate/expiryDate/condition aren't required here — only once the batch line
+//   mfgDate/expiryDate/condition aren't required here — only once the product line
 //   is decided Reuse or Trash (POST /api/rto/:code/decide).
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
   return route(async () => {
@@ -33,7 +33,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
       });
       return ok({ line }, 201);
     } catch (e) {
-      return fail(e instanceof Error ? e.message : "Could not add batch line");
+      return fail(e instanceof Error ? e.message : "Could not add product line");
     }
   });
 }

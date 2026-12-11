@@ -54,6 +54,7 @@ export default function RtoCaseDetail({
   const [busy, setBusy] = useState(false);
   const [deliveredDate, setDeliveredDate] = useState(() => new Date().toISOString().slice(0, 10));
   const delivered = c.arrival_date !== null;
+  const pendingLines = lines.filter((l) => !l.decision).length;
 
   async function changeStatus(status: RtoStatus) {
     setBusy(true);
@@ -125,11 +126,23 @@ export default function RtoCaseDetail({
               </button>
             )}
             {c.status !== "closed" && (
-              <button type="button" disabled={busy} onClick={() => changeStatus("closed")} className="btn btn-ghost px-2.5 py-1 text-xs">
+              <button
+                type="button"
+                disabled={busy || pendingLines > 0}
+                onClick={() => changeStatus("closed")}
+                title={pendingLines > 0 ? `${pendingLines} product line(s) still need a Reuse or Trash decision` : undefined}
+                className="btn btn-ghost px-2.5 py-1 text-xs"
+              >
                 Close case
               </button>
             )}
           </div>
+          {c.status !== "closed" && pendingLines > 0 && (
+            <p className="mt-1.5 text-xs text-[var(--warn)]">
+              {pendingLines} product line{pendingLines === 1 ? "" : "s"} still need{pendingLines === 1 ? "s" : ""} a Reuse
+              or Trash decision before this case can be closed.
+            </p>
+          )}
         </div>
 
         <div className="card p-4 text-sm">
@@ -148,7 +161,7 @@ export default function RtoCaseDetail({
         </div>
       </div>
 
-      <BatchLinesSection caseCode={c.case_code} lines={lines} catalog={catalog} delivered={delivered} isAdmin={isAdmin} />
+      <ProductLinesSection caseCode={c.case_code} lines={lines} catalog={catalog} delivered={delivered} isAdmin={isAdmin} />
       <DispositionHistory log={log} />
       <PackagingSection
         caseCode={c.case_code}
@@ -208,7 +221,7 @@ function SectionShell({
   );
 }
 
-function BatchLinesSection({
+function ProductLinesSection({
   caseCode,
   lines,
   catalog,
@@ -251,7 +264,7 @@ function BatchLinesSection({
       setAdding(false);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add batch line");
+      setError(e instanceof Error ? e.message : "Could not add product line");
     } finally {
       setBusy(false);
     }
@@ -259,7 +272,7 @@ function BatchLinesSection({
 
   return (
     <SectionShell
-      title="Batch lines"
+      title="Product lines"
       count={lines.length}
       adding={adding}
       onToggle={() => setAdding((a) => !a)}
@@ -291,7 +304,7 @@ function BatchLinesSection({
             Manufacturing/expiry date aren&apos;t needed yet — only once this line is marked Reuse.
           </p>
           <button type="submit" disabled={busy} className="btn btn-primary w-full px-3 py-2 text-sm">
-            {busy ? "Adding…" : "Add batch line"}
+            {busy ? "Adding…" : "Add product line"}
           </button>
         </form>
       }
@@ -300,14 +313,14 @@ function BatchLinesSection({
         <p className="text-sm text-[var(--text-muted)]">None yet.</p>
       ) : (
         lines.map((l) => (
-          <BatchLineRow key={l.id} caseCode={caseCode} line={l} catalog={catalog} delivered={delivered} isAdmin={isAdmin} />
+          <ProductLineRow key={l.id} caseCode={caseCode} line={l} catalog={catalog} delivered={delivered} isAdmin={isAdmin} />
         ))
       )}
     </SectionShell>
   );
 }
 
-function BatchLineRow({
+function ProductLineRow({
   caseCode,
   line: l,
   catalog,
@@ -369,16 +382,9 @@ function BatchLineRow({
         ) : !delivered ? (
           <span className="shrink-0 text-xs text-[var(--text-muted)]">Awaiting delivery</span>
         ) : (
-          isAdmin && (
-            <div className="flex shrink-0 gap-1.5">
-              <button type="button" disabled={busy} onClick={() => setReusing((r) => !r)} className="btn btn-ghost px-2 py-1 text-xs">
-                Reuse
-              </button>
-              <button type="button" disabled={busy} onClick={() => decide("trash")} className="btn btn-ghost px-2 py-1 text-xs">
-                Trash
-              </button>
-            </div>
-          )
+          <span className="shrink-0 rounded-full bg-[var(--warn-soft-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--warn)]">
+            Needs decision
+          </span>
         )}
       </div>
       {l.decision === "reuse" && (l.mfg_date || l.expiry_date) && (
@@ -388,8 +394,29 @@ function BatchLineRow({
           {l.expiry_date && `Expires ${l.expiry_date}`}
         </p>
       )}
+      {canDecide && !reusing && (
+        <div className="mt-2.5 flex gap-2 border-t border-[var(--panel-border)] pt-2.5">
+          {error && <p className="w-full text-xs text-[var(--danger)]">{error}</p>}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setReusing(true)}
+            className="btn flex-1 bg-[var(--ok)] px-3 py-2 text-sm font-semibold text-white"
+          >
+            Reuse
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => decide("trash")}
+            className="btn flex-1 bg-[var(--danger)] px-3 py-2 text-sm font-semibold text-white"
+          >
+            {busy ? "Saving…" : "Trash"}
+          </button>
+        </div>
+      )}
       {canDecide && reusing && (
-        <div className="mt-2 space-y-2 border-t border-[var(--panel-border)] pt-2">
+        <div className="mt-2.5 space-y-2 border-t border-[var(--panel-border)] pt-2.5">
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <div className="grid grid-cols-2 gap-2.5">
             <label className="flex flex-col gap-1">
@@ -401,14 +428,19 @@ function BatchLineRow({
               <input className={field} type="date" value={expiryDate} onChange={(e) => setExpiryDate(e.target.value)} />
             </label>
           </div>
-          <button
-            type="button"
-            disabled={busy || !mfgDate || !expiryDate}
-            onClick={() => decide("reuse")}
-            className="btn btn-primary w-full px-3 py-1.5 text-xs"
-          >
-            {busy ? "Saving…" : "Confirm reuse"}
-          </button>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={() => setReusing(false)} className="btn btn-ghost px-3 py-2 text-sm">
+              Back
+            </button>
+            <button
+              type="button"
+              disabled={busy || !mfgDate || !expiryDate}
+              onClick={() => decide("reuse")}
+              className="btn flex-1 bg-[var(--ok)] px-3 py-2 text-sm font-semibold text-white"
+            >
+              {busy ? "Saving…" : "Confirm reuse"}
+            </button>
+          </div>
         </div>
       )}
     </div>

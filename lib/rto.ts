@@ -412,7 +412,7 @@ export async function decideBatchLine(
 
   const c = await getCase(caseCode);
   if (!c) throw new Error("RTO case not found");
-  if (!c.arrival_date) throw new Error("Mark the case delivered before deciding its batch lines");
+  if (!c.arrival_date) throw new Error("Mark the case delivered before deciding its product lines");
 
   const lineRows = (await sql`
     select ${sql.unsafe(BATCH_LINE_COLUMNS)} from rto_batch_lines
@@ -420,8 +420,8 @@ export async function decideBatchLine(
     order by id desc limit 1
   `) as RtoBatchLine[];
   const line = lineRows[0];
-  if (!line) throw new Error("No batch line found for that batch number");
-  if (line.decision) throw new Error(`This batch line was already marked ${line.decision}`);
+  if (!line) throw new Error("No product line found for that batch number");
+  if (line.decision) throw new Error(`This product line was already marked ${line.decision}`);
 
   if (input.decision === "reuse") {
     if (!input.mfgDate || !input.expiryDate) {
@@ -431,7 +431,7 @@ export async function decideBatchLine(
     // a disposition row, then fail at addPackedStock (qty must be positive),
     // leaving a half-written state.
     if (!(line.qty_returned > 0)) {
-      throw new Error("This batch line has no returned quantity to reuse");
+      throw new Error("This product line has no returned quantity to reuse");
     }
   }
 
@@ -502,8 +502,8 @@ export async function addDispositionEntry(
       order by id desc limit 1
     `) as { sku: string; condition: RtoCondition }[];
     const line = lineRows[0];
-    if (!line) throw new Error("No batch line found for that batch number");
-    if (line.condition !== "intact") throw new Error("Only intact batch lines can be added back to stock");
+    if (!line) throw new Error("No product line found for that batch number");
+    if (line.condition !== "intact") throw new Error("Only intact product lines can be added back to stock");
     restockSku = line.sku;
   }
 
@@ -566,6 +566,22 @@ export async function setCaseStatus(
   opts?: { closeDate?: string | null; actor?: string | null },
 ): Promise<RtoCase> {
   const sql = getDb();
+
+  if (status === "closed") {
+    // Every product line must have a Reuse/Trash call before the case can be
+    // closed — otherwise returned stock sits undecided with no one tracking it.
+    const pendingRows = (await sql`
+      select count(*)::int as n from rto_batch_lines
+      where case_code = ${caseCode} and decision is null
+    `) as { n: number }[];
+    const pending = pendingRows[0]?.n ?? 0;
+    if (pending > 0) {
+      throw new Error(
+        `${pending} product line${pending === 1 ? "" : "s"} still need${pending === 1 ? "s" : ""} a Reuse or Trash decision before this case can be closed`,
+      );
+    }
+  }
+
   const closeDate = status === "closed" ? opts?.closeDate ?? new Date().toISOString().slice(0, 10) : null;
   const rows = (await sql`
     update rto_cases set status = ${status}, close_date = ${closeDate}

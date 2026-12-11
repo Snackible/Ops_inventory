@@ -47,7 +47,7 @@ export default async function RtoPage() {
     <AppShell user={user}>
       <PageHeader
         title="RTO"
-        description="Accept a truck return or a bounced-back dispatch as a case. Add its batch lines, disposition and packaging from the case page."
+        description="Accept a truck return or a bounced-back dispatch as a case. Add its product lines, disposition and packaging from the case page."
         tone="warn"
         Icon={ArrowUUpLeft}
       />
