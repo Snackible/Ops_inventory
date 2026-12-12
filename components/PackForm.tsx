@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Camera, X } from "@phosphor-icons/react";
 import SearchableSelect from "./SearchableSelect";
 import KgInput from "./KgInput";
+import { postJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 // Step 1 of packing: check bulk kg out of an accepted batch. Batches come from
 // the server (M3 accepted + open stock, oldest-arrival first). Soft FIFO: if you
@@ -28,17 +30,6 @@ export interface OpenBatchOption {
   remainingKg: number;
 }
 
-async function post(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Request failed (${res.status})`);
-  return json.data;
-}
-
 const field = "field";
 const label = "field-label";
 
@@ -52,6 +43,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
   const [fifoReason, setFifoReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
   const [result, setResult] = useState<string | null>(null);
 
   const [scanInput, setScanInput] = useState("");
@@ -181,12 +173,13 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
     setBusy(true);
     setError(null);
     setResult(null);
+    setQueued(false);
     try {
       const sources = [{ batchCode: primary, role: "primary", inputKg: Number(input1) }];
       if (twoPart && secondary) {
         sources.push({ batchCode: secondary, role: "chips", inputKg: Number(input2) });
       }
-      const data = await post("/api/packing/runs", {
+      const data = await postJson<{ run: { run_code: string } }>("/api/packing/runs", {
         sources,
         fifoReason: skippingFifo ? fifoReason : null,
       });
@@ -196,6 +189,13 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
       setFifoReason("");
       router.refresh();
     } catch (e) {
+      if (e instanceof QueuedError) {
+        setQueued(true);
+        setInput1("");
+        setInput2("");
+        setFifoReason("");
+        return;
+      }
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(false);
@@ -222,6 +222,7 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
 
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
+      <QueuedNote show={queued} />
       {error && (
         <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}

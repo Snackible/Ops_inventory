@@ -18,6 +18,7 @@ import {
   PencilSimple,
   ArrowRight,
   ArrowUUpLeft,
+  Images,
 } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import type {
@@ -223,10 +224,16 @@ export default function AdminDashboard({
             The whole floor at a glance — inflow, output, stock on hand, and where it leaks.
           </p>
         </div>
-        <Link href="/admin/logs" className="btn btn-ghost px-3 py-2 text-xs">
-          <ChartLine size={15} weight="duotone" />
-          Activity log
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/photos" className="btn btn-ghost px-3 py-2 text-xs">
+            <Images size={15} weight="duotone" />
+            Photos
+          </Link>
+          <Link href="/admin/logs" className="btn btn-ghost px-3 py-2 text-xs">
+            <ChartLine size={15} weight="duotone" />
+            Activity log
+          </Link>
+        </div>
       </header>
 
       {/* Date range */}

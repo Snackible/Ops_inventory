@@ -3,21 +3,27 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ManualInventoryEntry } from "@/lib/manualInventory";
+import { deleteJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 export default function ManualEntryLog({ entries }: { entries: ManualInventoryEntry[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [queuedIds, setQueuedIds] = useState<Set<number>>(new Set());
 
   async function voidEntry(id: number) {
+    if (queuedIds.has(id)) return;
     setBusy(id);
     setError(null);
     try {
-      const res = await fetch(`/api/inventory/manual/${id}`, { method: "DELETE" });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.ok === false) throw new Error(json.error ?? `Failed (${res.status})`);
+      await deleteJson(`/api/inventory/manual/${id}`);
       router.refresh();
     } catch (e) {
+      if (e instanceof QueuedError) {
+        setQueuedIds((q) => new Set(q).add(id));
+        return;
+      }
       setError(e instanceof Error ? e.message : "Could not void this entry");
     } finally {
       setBusy(null);
@@ -30,6 +36,9 @@ export default function ManualEntryLog({ entries }: { entries: ManualInventoryEn
 
   return (
     <div className="space-y-1.5">
+      <QueuedNote show={queuedIds.size > 0}>
+        Void saved for {queuedIds.size} entr{queuedIds.size === 1 ? "y" : "ies"} — it will sync when you&apos;re back online.
+      </QueuedNote>
       {error && (
         <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}

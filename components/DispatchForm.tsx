@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "@phosphor-icons/react";
 import SearchableSelect from "./SearchableSelect";
+import { postJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 const CHANNELS: { value: string; label: string }[] = [
   { value: "b2b", label: "B2B" },
@@ -34,17 +36,6 @@ interface Carton {
   qty: number;
 }
 
-async function post(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Failed (${res.status})`);
-  return json.data;
-}
-
 const field = "field";
 
 export default function DispatchForm({
@@ -67,6 +58,7 @@ export default function DispatchForm({
   const [invoiceNo, setInvoiceNo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
@@ -74,9 +66,10 @@ export default function DispatchForm({
     setBusy(true);
     setError(null);
     setCreated(null);
+    setQueued(false);
     try {
       const hamperCodes = hampers.filter((h) => chosen[h.hamper_code]).map((h) => h.hamper_code);
-      const data = await post("/api/dispatch", {
+      const data = await postJson<{ dispatch: { dispatch_code: string } }>("/api/dispatch", {
         channel,
         orderRef: channel === "b2b" ? orderRef || null : null,
         customerRef: customerRef || null,
@@ -96,6 +89,17 @@ export default function DispatchForm({
       setInvoiceNo("");
       router.refresh();
     } catch (e) {
+      if (e instanceof QueuedError) {
+        setQueued(true);
+        setChosen({});
+        setCartons([]);
+        setOrderRef("");
+        setCustomerRef("");
+        setCourier("");
+        setTrackingNo("");
+        setInvoiceNo("");
+        return;
+      }
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(false);
@@ -104,6 +108,7 @@ export default function DispatchForm({
 
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
+      <QueuedNote show={queued} />
       {error && (
         <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}

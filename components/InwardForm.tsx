@@ -7,6 +7,8 @@ import { anyMatch } from "@/lib/textMatch";
 import { poCardOptions, vendorDigits, type POCard } from "@/lib/poCardMatch";
 import SearchableSelect, { type SearchableOption } from "./SearchableSelect";
 import KgInput from "./KgInput";
+import { postJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 // Register a bulk lot. Flavours and vendors are passed in from the server (M2
 // master data). On submit the server generates the batch code; we just show it.
@@ -97,6 +99,7 @@ export default function InwardForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
 
   const noMasters = flavourList.length === 0 || vendorList.length === 0;
   const flavour = flavourList.find((f) => f.code === flavourCode);
@@ -317,8 +320,9 @@ export default function InwardForm({
     setBusy(true);
     setError(null);
     setCreated(null);
+    setQueued(false);
     try {
-      const data = await post("/api/inward/batches", {
+      const data = await postJson<{ batch: { batch_code: string } }>("/api/inward/batches", {
         flavourCode,
         vendorCode,
         productName: flavour?.name ?? flavourCode,
@@ -340,6 +344,17 @@ export default function InwardForm({
       clearLabelPhoto();
       router.refresh();
     } catch (e) {
+      if (e instanceof QueuedError) {
+        setQueued(true);
+        setQuantityKg("");
+        setMfgDate("");
+        setBestBefore("");
+        setPoSelection("");
+        setPoRef("");
+        clearInvoice();
+        clearLabelPhoto();
+        return;
+      }
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(false);
@@ -385,6 +400,9 @@ export default function InwardForm({
 
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
+      <QueuedNote show={queued}>
+        Lot saved on this device — it will be registered (and get its batch number) when you&apos;re back online.
+      </QueuedNote>
       {noMasters && (
         <div className="rounded-lg border border-[var(--warn)] bg-[var(--warn-soft-bg)] px-3 py-2 text-xs text-[var(--text-secondary)]">
           {flavourList.length === 0

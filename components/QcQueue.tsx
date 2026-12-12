@@ -4,17 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Gift } from "@phosphor-icons/react";
 import type { Hamper } from "@/lib/hampers";
-
-async function post(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Failed (${res.status})`);
-  return json.data;
-}
+import { postJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 const field = "field";
 
@@ -22,6 +13,7 @@ export default function QcQueue({ hampers }: { hampers: Hamper[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [queuedCodes, setQueuedCodes] = useState<Set<string>>(new Set());
   const [state, setState] = useState<Record<string, { sample: string; match: boolean; note: string }>>({});
 
   const get = (code: string) => state[code] ?? { sample: "", match: true, note: "" };
@@ -29,11 +21,12 @@ export default function QcQueue({ hampers }: { hampers: Hamper[] }) {
     setState((s) => ({ ...s, [code]: { ...get(code), ...patch } }));
 
   async function decide(code: string, decision: "approve" | "reject") {
+    if (queuedCodes.has(code)) return; // already saved offline — don't queue a second decision
     setBusy(code);
     setError(null);
     const s = get(code);
     try {
-      await post(`/api/hampers/${code}/qc`, {
+      await postJson(`/api/hampers/${code}/qc`, {
         decision,
         sampleSize: s.sample ? Number(s.sample) : null,
         contentsMatch: s.match,
@@ -42,6 +35,10 @@ export default function QcQueue({ hampers }: { hampers: Hamper[] }) {
       });
       router.refresh();
     } catch (e) {
+      if (e instanceof QueuedError) {
+        setQueuedCodes((q) => new Set(q).add(code));
+        return;
+      }
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(null);
@@ -54,6 +51,9 @@ export default function QcQueue({ hampers }: { hampers: Hamper[] }) {
 
   return (
     <div className="space-y-3">
+      <QueuedNote show={queuedCodes.size > 0}>
+        Decision saved for {[...queuedCodes].join(", ")} — it will sync when you&apos;re back online.
+      </QueuedNote>
       {error && (
         <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}

@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "@phosphor-icons/react";
+import { postJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 export interface BoxOption {
   id: string;
@@ -21,17 +23,6 @@ export interface AddOnOption {
 interface Line {
   sku: string;
   qty: number;
-}
-
-async function post(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Failed (${res.status})`);
-  return json.data;
 }
 
 const field = "field";
@@ -53,6 +44,7 @@ export default function HamperForm({
   const [overLimitReason, setOverLimitReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
 
   const box = boxes.find((b) => b.id === boxId);
@@ -66,6 +58,7 @@ export default function HamperForm({
     setBusy(true);
     setError(null);
     setCreated(null);
+    setQueued(false);
     try {
       const items = [
         ...lines.filter((l) => l.sku).map((l) => ({ sku: l.sku, qtyPerHamper: Number(l.qty) })),
@@ -73,7 +66,7 @@ export default function HamperForm({
           .filter((a) => chosenAddOns[a.id])
           .map((a) => ({ label: a.name, qtyPerHamper: 1, isAddon: true })),
       ];
-      const data = await post("/api/hampers", {
+      const data = await postJson<{ hamper: { hamper_code: string } }>("/api/hampers", {
         boxName: box?.name ?? "",
         boxPresetId: boxId,
         maxItems: box?.maxItems ?? null,
@@ -88,6 +81,14 @@ export default function HamperForm({
       setOverLimitReason("");
       router.refresh();
     } catch (e) {
+      if (e instanceof QueuedError) {
+        setQueued(true);
+        setLines([{ sku: "", qty: 1 }]);
+        setChosenAddOns({});
+        setQuantity("");
+        setOverLimitReason("");
+        return;
+      }
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(false);
@@ -104,6 +105,7 @@ export default function HamperForm({
 
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
+      <QueuedNote show={queued} />
       {error && (
         <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}

@@ -4,6 +4,29 @@ Version tracking started 2026-12-04 (app version lives in `package.json`, shown
 in the footer of every page). Bump it (semver) in the same commit as a
 notable change, and add an entry here.
 
+## 1.9.0 — 2026-12-12
+
+- Phone app: Ops Inventory is now installable (Android: Install prompt;
+  iPhone: Share → Add to Home Screen) and opens fullscreen. Same app, same
+  login — browsers are unchanged.
+- Works through patchy wifi: screens you've opened stay readable offline
+  (with an "offline" banner), and the main forms — inward, pack, hampers,
+  QC, dispatch, manual stock entries, arrival checks, pack returns and RTO
+  actions — save to the device when there's no connection and send
+  themselves when it returns. A "N changes waiting to sync" pill shows
+  what's queued; anything the server rejects is listed for review instead
+  of vanishing. Photo uploads and things that need an instant server answer
+  (new RTO case, new flavour code, admin record edits) still need a
+  connection.
+- Replay-safe: every saved change carries a unique key and the server
+  remembers it (`idempotency_keys`, migration 0018), so a retry after a
+  dropped connection can never be applied twice.
+- Admin: new Photos page (Admin → Photos) listing every label photo,
+  invoice, batch-decision photo and hamper QC photo uploaded to Drive,
+  with a direct link to each file and to the Drive folder. Works the same
+  on web and in the app.
+- Logging out clears the saved offline pages from the device.
+
 ## 1.8.1 — 2026-12-11
 
 - Packing now has an admin-only "Active packing — on the floor now"

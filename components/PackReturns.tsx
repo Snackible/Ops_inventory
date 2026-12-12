@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Warning } from "@phosphor-icons/react";
 import KgInput from "./KgInput";
+import { patchJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 // Step 2 of packing: a run that's been checked out (bulk taken, nothing packed
 // yet) shows up here until it's returned — leftover weighed back in, pack size
@@ -27,17 +29,6 @@ export interface CheckedOutRun {
   presets?: number[];
 }
 
-async function patch(code: string, body: unknown) {
-  const res = await fetch(`/api/packing/runs/${code}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Request failed (${res.status})`);
-  return json.data;
-}
-
 const field = "field";
 const label = "field-label";
 
@@ -47,12 +38,14 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
   const [packSize, setPackSize] = useState<Record<string, string>>({});
   const [bags, setBags] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [queuedRuns, setQueuedRuns] = useState<Set<string>>(new Set());
   const [error, setError] = useState<Record<string, string>>({});
   const [result, setResult] = useState<Record<string, { pct: number; flagged: boolean }>>({});
 
   if (runs.length === 0) return null;
 
   async function submitReturn(run: CheckedOutRun) {
+    if (queuedRuns.has(run.run_code)) return; // already saved offline
     setBusy(run.run_code);
     setError((e) => ({ ...e, [run.run_code]: "" }));
     try {
@@ -60,7 +53,7 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
       for (const s of run.sources) {
         leftoverMap[s.batch_code] = Number(leftovers[run.run_code]?.[s.batch_code] || 0);
       }
-      const data = await patch(run.run_code, {
+      const data = await patchJson<{ run: { loss_pct: number; loss_flagged: boolean } }>(`/api/packing/runs/${run.run_code}`, {
         packSizeG: Number(packSize[run.run_code]),
         bagsFilled: Number(bags[run.run_code]),
         leftovers: leftoverMap,
@@ -71,6 +64,10 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
       }));
       router.refresh();
     } catch (e) {
+      if (e instanceof QueuedError) {
+        setQueuedRuns((q) => new Set(q).add(run.run_code));
+        return;
+      }
       setError((err) => ({ ...err, [run.run_code]: e instanceof Error ? e.message : "Something went wrong" }));
     } finally {
       setBusy(null);
@@ -91,6 +88,11 @@ export default function PackReturns({ runs }: { runs: CheckedOutRun[] }) {
             <div className="mt-1 text-xs text-[var(--text-muted)]">
               {run.sources.map((s) => `${s.role}: ${s.batch_code} (${Number(s.input_kg).toFixed(3)} kg)`).join(" · ")}
               {run.packed_by && ` · checked out by ${run.packed_by}`}
+            </div>
+            <div className="mt-2">
+              <QueuedNote show={queuedRuns.has(run.run_code)}>
+                Return saved — the loss % will show once it syncs.
+              </QueuedNote>
             </div>
             {run.fifo_skipped && run.fifo_reason && (
               <div className="mt-1 text-xs text-[var(--warn)]">FIFO skipped: {run.fifo_reason}</div>

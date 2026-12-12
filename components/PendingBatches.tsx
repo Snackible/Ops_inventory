@@ -3,25 +3,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Batch } from "@/lib/batches";
+import { patchJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 // The admin arrival check: accept (stock becomes packable), hold, or reject with
 // an optional note. Reject alerts the packer + admin via the event log (M7).
-
-async function patch(code: string, body: unknown) {
-  const res = await fetch(`/api/inward/batches/${code}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Request failed (${res.status})`);
-  return json.data;
-}
 
 export default function PendingBatches({ batches }: { batches: Batch[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [queuedCodes, setQueuedCodes] = useState<Set<string>>(new Set());
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
   const [photoUploading, setPhotoUploading] = useState<string | null>(null);
@@ -46,6 +38,7 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
   }
 
   async function decide(code: string, decision: "accept" | "hold" | "reject") {
+    if (queuedCodes.has(code)) return; // already saved offline — don't queue a second decision
     setBusy(code);
     setError(null);
     // Open the label tab synchronously, inside the click's user gesture — a
@@ -54,11 +47,15 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
     // and close it if the accept fails.
     const labelWin = decision === "accept" ? window.open("", "_blank") : null;
     try {
-      await patch(code, { decision, note: notes[code] || null, photoUrl: photoUrls[code] || null });
+      await patchJson(`/api/inward/batches/${code}`, { decision, note: notes[code] || null, photoUrl: photoUrls[code] || null });
       if (labelWin) labelWin.location.href = `/inward/label/${code}`;
       router.refresh();
     } catch (e) {
       labelWin?.close();
+      if (e instanceof QueuedError) {
+        setQueuedCodes((q) => new Set(q).add(code));
+        return;
+      }
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(null);
@@ -71,6 +68,9 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
 
   return (
     <div className="space-y-3">
+      <QueuedNote show={queuedCodes.size > 0}>
+        Decision saved for {[...queuedCodes].join(", ")} — it will sync when you&apos;re back online.
+      </QueuedNote>
       {error && (
         <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}

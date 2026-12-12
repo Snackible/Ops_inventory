@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import type { CatalogItem } from "@/lib/ratecard";
 import type { FlavourCode } from "@/lib/flavourCodes";
 import KgInput from "./KgInput";
+import { postJson, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 const field = "field";
 
@@ -24,16 +26,6 @@ function emptyLine(): Line {
   return { kind: "packed", sku: "", flavourCode: "", productName: "", qty: "" };
 }
 
-async function post(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Failed (${res.status})`);
-  return json.data;
-}
 
 // Manual stock entry — batch-style like RTO's batch lines: one date + one
 // reason for the whole submission, any number of packed/not-packed lines.
@@ -47,6 +39,7 @@ export default function ManualEntryForm({ catalog, flavours }: { catalog: Catalo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
 
   function updateLine(i: number, patch: Partial<Line>) {
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
@@ -63,8 +56,9 @@ export default function ManualEntryForm({ catalog, flavours }: { catalog: Catalo
     setBusy(true);
     setError(null);
     setDone(null);
+    setQueued(false);
     try {
-      const data = await post("/api/inventory/manual", {
+      const data = await postJson<{ entries: unknown[] }>("/api/inventory/manual", {
         entryDate,
         reason,
         lines: lines.map((l) => ({
@@ -80,6 +74,12 @@ export default function ManualEntryForm({ catalog, flavours }: { catalog: Catalo
       setLines([emptyLine()]);
       router.refresh();
     } catch (err) {
+      if (err instanceof QueuedError) {
+        setQueued(true);
+        setReason("");
+        setLines([emptyLine()]);
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not add this entry");
     } finally {
       setBusy(false);
@@ -88,6 +88,7 @@ export default function ManualEntryForm({ catalog, flavours }: { catalog: Catalo
 
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
+      <QueuedNote show={queued} />
       {error && (
         <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}

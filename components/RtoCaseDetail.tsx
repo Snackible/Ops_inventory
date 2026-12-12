@@ -5,28 +5,8 @@ import { useRouter } from "next/navigation";
 import { Plus, X } from "@phosphor-icons/react";
 import { RTO_ACTIONS, type RtoCaseDetail as RtoCaseDetailData, type RtoStatus } from "@/lib/rto";
 import type { CatalogItem } from "@/lib/ratecard";
-
-async function post(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Failed (${res.status})`);
-  return json.data;
-}
-
-async function patch(url: string, body: unknown) {
-  const res = await fetch(url, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.ok === false) throw new Error(json.error ?? `Failed (${res.status})`);
-  return json.data;
-}
+import { postJson as post, patchJson as patch, QueuedError } from "@/pwa/offline/mutate";
+import QueuedNote from "@/pwa/components/QueuedNote";
 
 function money(n: number): string {
   return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
@@ -51,6 +31,7 @@ export default function RtoCaseDetail({
   const router = useRouter();
   const { case: c, lines, log, packaging, pnl } = detail;
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deliveredDate, setDeliveredDate] = useState(() => new Date().toISOString().slice(0, 10));
   const delivered = c.arrival_date !== null;
@@ -59,11 +40,13 @@ export default function RtoCaseDetail({
   async function changeStatus(status: RtoStatus) {
     setBusy(true);
     setError(null);
+    setQueued(false);
     try {
       await patch(`/api/rto/${c.case_code}`, { status });
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update status");
+      if (e instanceof QueuedError) setQueued(true);
+      else setError(e instanceof Error ? e.message : "Could not update status");
     } finally {
       setBusy(false);
     }
@@ -72,11 +55,13 @@ export default function RtoCaseDetail({
   async function markDelivered() {
     setBusy(true);
     setError(null);
+    setQueued(false);
     try {
       await patch(`/api/rto/${c.case_code}`, { deliveredDate });
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not mark delivered");
+      if (e instanceof QueuedError) setQueued(true);
+      else setError(e instanceof Error ? e.message : "Could not mark delivered");
     } finally {
       setBusy(false);
     }
@@ -84,6 +69,7 @@ export default function RtoCaseDetail({
 
   return (
     <div className="space-y-5">
+      <QueuedNote show={queued} />
       {error && (
         <div className="rounded-lg border border-[var(--danger)] bg-[var(--danger-soft-bg)] px-3 py-2 text-sm text-[var(--danger)]">
           {error}
@@ -238,6 +224,7 @@ function ProductLinesSection({
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
   const [sku, setSku] = useState("");
   const [batchNo, setBatchNo] = useState("");
   const [qtyReturned, setQtyReturned] = useState("");
@@ -248,6 +235,7 @@ function ProductLinesSection({
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setQueued(false);
     try {
       await post(`/api/rto/${caseCode}/lines`, {
         sku,
@@ -264,7 +252,15 @@ function ProductLinesSection({
       setAdding(false);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add product line");
+      if (e instanceof QueuedError) {
+        setQueued(true);
+        setSku("");
+        setBatchNo("");
+        setQtyReturned("");
+        setQtyDamaged("");
+        setUnitCost("");
+        setAdding(false);
+      } else setError(e instanceof Error ? e.message : "Could not add product line");
     } finally {
       setBusy(false);
     }
@@ -278,6 +274,7 @@ function ProductLinesSection({
       onToggle={() => setAdding((a) => !a)}
       form={
         <form onSubmit={submit} className="space-y-2.5">
+          <QueuedNote show={queued} />
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <div className="grid grid-cols-2 gap-2.5">
             <input className={field} list="rto-batch-catalog" placeholder="SKU" value={sku} onChange={(e) => setSku(e.target.value)} required />
@@ -337,12 +334,14 @@ function ProductLineRow({
   const [reusing, setReusing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
   const [mfgDate, setMfgDate] = useState(l.mfg_date ?? "");
   const [expiryDate, setExpiryDate] = useState(l.expiry_date ?? "");
 
   async function decide(decision: "reuse" | "trash") {
     setBusy(true);
     setError(null);
+    setQueued(false);
     try {
       await post(`/api/rto/${caseCode}/decide`, {
         batchNo: l.batch_no,
@@ -353,7 +352,10 @@ function ProductLineRow({
       setReusing(false);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not record the decision");
+      if (e instanceof QueuedError) {
+        setQueued(true);
+        setReusing(false);
+      } else setError(e instanceof Error ? e.message : "Could not record the decision");
     } finally {
       setBusy(false);
     }
@@ -396,6 +398,7 @@ function ProductLineRow({
       )}
       {canDecide && !reusing && (
         <div className="mt-2.5 flex gap-2 border-t border-[var(--panel-border)] pt-2.5">
+          <QueuedNote show={queued} />
           {error && <p className="w-full text-xs text-[var(--danger)]">{error}</p>}
           <button
             type="button"
@@ -417,6 +420,7 @@ function ProductLineRow({
       )}
       {canDecide && reusing && (
         <div className="mt-2.5 space-y-2 border-t border-[var(--panel-border)] pt-2.5">
+          <QueuedNote show={queued} />
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <div className="grid grid-cols-2 gap-2.5">
             <label className="flex flex-col gap-1">
@@ -499,6 +503,7 @@ function PackagingSection({
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
   const [item, setItem] = useState("");
   const [sku, setSku] = useState("");
   const [batchNo, setBatchNo] = useState("");
@@ -512,6 +517,7 @@ function PackagingSection({
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setQueued(false);
     try {
       await post(`/api/rto/${caseCode}/packaging`, {
         item,
@@ -534,7 +540,18 @@ function PackagingSection({
       setAdding(false);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add packaging entry");
+      if (e instanceof QueuedError) {
+        setQueued(true);
+        setItem("");
+        setSku("");
+        setBatchNo("");
+        setQtyReturned("");
+        setQtyReused("");
+        setQtyScrapped("");
+        setUnitCost("");
+        setPartOfResoldGoods(false);
+        setAdding(false);
+      } else setError(e instanceof Error ? e.message : "Could not add packaging entry");
     } finally {
       setBusy(false);
     }
@@ -548,6 +565,7 @@ function PackagingSection({
       onToggle={() => setAdding((a) => !a)}
       form={
         <form onSubmit={submit} className="space-y-2.5">
+          <QueuedNote show={queued} />
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <input className={field} placeholder="Item (e.g. shipper carton)" value={item} onChange={(e) => setItem(e.target.value)} required />
           <div className="grid grid-cols-2 gap-2.5">

@@ -1,7 +1,12 @@
 # Ops Inventory — Mobile App (PWA) — Implementation Plan (INDEX)
 
-Status: **sketch / not started.** No code written yet. This folder (`pwa/`) is
-the home for all mobile/offline work.
+Status: **Phases 1–3 implemented (2026-12-12).** This folder (`pwa/`) is the
+home for all mobile/offline work. Deviations from the phase files: the service
+worker only registers in production builds; it never caches `/api/auth`,
+notifications, events or sync, and wipes saved pages on logout; idempotency
+*claims* a key before running (concurrent replays can't double-apply); queued
+writes the server permanently rejects are kept in a "couldn't sync" list rather
+than dropped. After editing `pwa/sw.js` run `npm run pwa:sw`.
 
 This file is the **index + rules**. The actual step-by-step work is split into
 three phase files, each a copy-paste checklist:
