@@ -1,6 +1,7 @@
 import { checkoutPacking, listPackingRuns, type PackingSourceInput, type PackingRunStatus } from "@/lib/packing";
 import { getSessionUser } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 // GET  /api/packing/runs?status=checked_out|completed  — recent packing runs.
 // POST /api/packing/runs  { sources:[{batchCode, role, inputKg}], fifoReason? }
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     const b = await req.json().catch(() => null);
@@ -38,5 +39,5 @@ export async function POST(req: Request) {
       packedBy: user.username,
     });
     return ok({ run }, 201);
-  });
+  }));
 }

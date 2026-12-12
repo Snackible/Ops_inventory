@@ -6,6 +6,7 @@ import {
   addBatchDecisionPhoto,
   type BatchEditInput,
 } from "@/lib/batches";
+import { withIdempotency } from "@/lib/idempotency";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
 
@@ -27,7 +28,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ code: s
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin", "qc")) return fail("Admin or QC only", 403);
@@ -65,16 +66,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
       photoUrl: typeof body.photoUrl === "string" ? body.photoUrl : null,
     });
     return ok({ batch });
-  });
+  }));
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(_req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin")) return fail("Admin only", 403);
     const { code } = await params;
     await deleteAcceptedBatch({ batchCode: code, by: user.username });
     return ok({ deleted: code });
-  });
+  }));
 }

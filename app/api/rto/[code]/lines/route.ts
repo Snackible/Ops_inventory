@@ -1,6 +1,7 @@
 import { addBatchLine, type RtoCondition } from "@/lib/rto";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 const CONDITIONS = new Set<RtoCondition>(["intact", "outer_damaged", "primary_damaged"]);
 
@@ -9,7 +10,7 @@ const CONDITIONS = new Set<RtoCondition>(["intact", "outer_damaged", "primary_da
 //   mfgDate/expiryDate/condition aren't required here — only once the product line
 //   is decided Reuse or Trash (POST /api/rto/:code/decide).
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "operator", "qc", "admin")) return fail("Operator, QC or admin only", 403);
@@ -35,5 +36,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     } catch (e) {
       return fail(e instanceof Error ? e.message : "Could not add product line");
     }
-  });
+  }));
 }

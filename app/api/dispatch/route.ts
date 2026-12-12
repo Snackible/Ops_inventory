@@ -1,6 +1,7 @@
 import { listDispatches, createDispatch, DISPATCH_CHANNELS, type DispatchChannel } from "@/lib/dispatch";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 const CHANNELS = new Set(DISPATCH_CHANNELS.map((c) => c.value));
 
@@ -17,7 +18,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "operator", "admin")) return fail("Operator or admin only", 403);
@@ -45,5 +46,5 @@ export async function POST(req: Request) {
     } catch (e) {
       return fail(e instanceof Error ? e.message : "Dispatch failed");
     }
-  });
+  }));
 }

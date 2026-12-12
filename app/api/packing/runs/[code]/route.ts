@@ -1,6 +1,7 @@
 import { getPackingRun, returnPacking, updatePackingRun, type PackingRunEditInput } from "@/lib/packing";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 // GET   /api/packing/runs/:code — one run with its sources.
 // PATCH /api/packing/runs/:code  { packSizeG, bagsFilled, leftovers: {batchCode: kg} }
@@ -26,7 +27,7 @@ function parseLeftovers(b: Record<string, unknown> | null): Record<string, numbe
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     const { code } = await params;
@@ -52,5 +53,5 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
 
     const run = await returnPacking({ runCode: code, packSizeG, bagsFilled, leftovers, packedBy: user.username });
     return ok({ run });
-  });
+  }));
 }

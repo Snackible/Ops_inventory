@@ -1,6 +1,7 @@
 import { confirmSuggestion, retireCode } from "@/lib/flavourCodes";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 // PATCH /api/master/flavour-codes/:code  { action: "confirm" | "retire", overrideCode? }
 // Admin only — confirming or retiring a code is an admin decision.
@@ -8,7 +9,7 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ code: string }> },
 ) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin")) return fail("Admin only", 403);
@@ -29,5 +30,5 @@ export async function PATCH(
       return ok({ retired: code });
     }
     return fail(`Unknown action: ${body.action}`);
-  });
+  }));
 }

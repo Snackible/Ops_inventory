@@ -1,6 +1,7 @@
 import { decideBatchLine, type RtoDecision } from "@/lib/rto";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 const DECISIONS = new Set<RtoDecision>(["reuse", "trash"]);
 
@@ -8,7 +9,7 @@ const DECISIONS = new Set<RtoDecision>(["reuse", "trash"]);
 //   expiryDate? } — admin only. mfgDate/expiryDate are required for "reuse"
 //   (and only then); the case must already be marked delivered.
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin")) return fail("Admin only", 403);
@@ -28,5 +29,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     } catch (e) {
       return fail(e instanceof Error ? e.message : "Could not record the decision");
     }
-  });
+  }));
 }

@@ -1,11 +1,12 @@
 import { reviewHamper } from "@/lib/hampers";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 // POST /api/hampers/:code/qc  { decision:"approve"|"reject", sampleSize?, contentsMatch?,
 //   photoUrl?, rejectScope?, rejectedUnits?, note? }   — QC or admin only.
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "qc", "admin")) return fail("QC only", 403);
@@ -28,5 +29,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     } catch (e) {
       return fail(e instanceof Error ? e.message : "QC failed");
     }
-  });
+  }));
 }

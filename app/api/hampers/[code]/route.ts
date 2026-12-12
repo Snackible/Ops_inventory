@@ -1,6 +1,7 @@
 import { getHamper, updateHamper, type HamperEditInput } from "@/lib/hampers";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 // GET   /api/hampers/:code — the batch and its contents.
 // PATCH /api/hampers/:code  { edit: {boxName?, clientRef?, itemsPerHamper?, quantity?} } - admin only
@@ -14,7 +15,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ code: s
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin")) return fail("Admin only", 403);
@@ -29,5 +30,5 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
     if (b.quantity !== undefined) edit.quantity = Number(b.quantity);
     const hamper = await updateHamper({ hamperCode: code, edit, by: user.username });
     return ok({ hamper });
-  });
+  }));
 }

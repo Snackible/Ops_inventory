@@ -1,6 +1,7 @@
 import { getDispatch, updateDispatch, type DispatchEditInput } from "@/lib/dispatch";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 // GET   /api/dispatch/:code — the dispatch and its lines.
 // PATCH /api/dispatch/:code  { edit?: {customerRef?, orderRef?, courier?, trackingNo?,
@@ -15,7 +16,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ code: s
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin")) return fail("Admin only", 403);
@@ -38,5 +39,5 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
 
     const data = await updateDispatch({ dispatchCode: code, edit, lineEdits, by: user.username });
     return ok(data);
-  });
+  }));
 }

@@ -1,6 +1,7 @@
 import { listCases, listActiveCases, createCase, type RtoStatus } from "@/lib/rto";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 const STATUSES = new Set<RtoStatus>(["open", "in_progress", "closed"]);
 
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "operator", "admin")) return fail("Operator or admin only", 403);
@@ -50,5 +51,5 @@ export async function POST(req: Request) {
     } catch (e) {
       return fail(e instanceof Error ? e.message : "Could not accept RTO case");
     }
-  });
+  }));
 }

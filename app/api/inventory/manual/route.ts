@@ -1,6 +1,7 @@
 import { addManualInventoryEntries, listManualInventoryEntries, type ManualInventoryLine } from "@/lib/manualInventory";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 // GET  /api/inventory/manual?limit=50 — recent manual entries, admin only.
 // POST /api/inventory/manual  { entryDate, reason, lines: [{kind, sku?, flavourCode?, productName?, qty}] }
@@ -16,7 +17,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "admin")) return fail("Admin only", 403);
@@ -43,5 +44,5 @@ export async function POST(req: Request) {
     } catch (e) {
       return fail(e instanceof Error ? e.message : "Could not add the manual entry");
     }
-  });
+  }));
 }

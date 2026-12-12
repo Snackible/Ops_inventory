@@ -1,6 +1,7 @@
 import { addDispositionEntry, type RtoAction } from "@/lib/rto";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 const ACTIONS = new Set<RtoAction>([
   "resold",
@@ -17,7 +18,7 @@ const ACTIONS = new Set<RtoAction>([
 //   after the movement has actually happened. addToStock puts qty back into
 //   packed_stock and is rejected unless the batch line's condition is "intact".
 export async function POST(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     if (!can(user, "operator", "qc", "admin")) return fail("Operator, QC or admin only", 403);
@@ -44,5 +45,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ code: s
     } catch (e) {
       return fail(e instanceof Error ? e.message : "Could not log disposition");
     }
-  });
+  }));
 }

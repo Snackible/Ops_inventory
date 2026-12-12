@@ -1,6 +1,7 @@
 import { getCaseDetail, setCaseStatus, markDelivered, type RtoStatus } from "@/lib/rto";
 import { getSessionUser, can } from "@/lib/session";
 import { ok, fail, route } from "@/lib/api";
+import { withIdempotency } from "@/lib/idempotency";
 
 const STATUSES = new Set<RtoStatus>(["open", "in_progress", "closed"]);
 
@@ -18,7 +19,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ code: s
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ code: string }> }) {
-  return route(async () => {
+  return route(() => withIdempotency(req, async () => {
     const user = await getSessionUser();
     if (!user) return fail("Sign in required", 401);
     const { code } = await params;
@@ -43,5 +44,5 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ code: 
     } catch (e) {
       return fail(e instanceof Error ? e.message : "Could not update case");
     }
-  });
+  }));
 }
