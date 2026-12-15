@@ -111,7 +111,11 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      // Android renders the badge from its alpha channel only (flat colour,
+      // usually white) — the full-colour app icon used here was opaque
+      // everywhere, so the mask produced a blank square. This one is a
+      // transparent silhouette instead.
+      badge: "/icons/badge-192.png",
       tag: data.tag,
       data: { url: data.url || "/" },
     }),
