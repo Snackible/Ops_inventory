@@ -153,7 +153,10 @@ export default function PackForm({ batches }: { batches: OpenBatchOption[] }) {
         .start(
           { facingMode: "environment" },
           { fps: 10, qrbox: 220 },
-          (decoded) => resolveScanRef.current(decoded),
+          (decoded) => {
+            resolveScanRef.current(decoded);
+            setCameraOn(false);
+          },
           () => {}, // per-frame "nothing decoded yet" — not an error
         )
         .catch((err) => setScanMsg({ tone: "err", text: `Camera error: ${err}` }));
