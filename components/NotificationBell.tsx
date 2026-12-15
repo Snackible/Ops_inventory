@@ -199,7 +199,7 @@ export default function NotificationBell() {
                   }`}
                 >
                   <span
-                    className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${
+                    className={`absolute left-0 top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${
                       pushState === "on" ? "translate-x-3.5" : "translate-x-0.5"
                     }`}
                   />
