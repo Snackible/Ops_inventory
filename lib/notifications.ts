@@ -1,6 +1,7 @@
 import { getDb } from "./db";
 import type { Role } from "./session";
 import { sendPush } from "./push";
+import { notificationUrl } from "./notificationLinks";
 
 // M7 Notifications: turn events (M0) into notifications aimed at a person or a
 // role, and serve each user the ones meant for them. Modules never call this
@@ -88,6 +89,19 @@ const RULES: Record<string, Rule> = {
     body: (e) => `${e.entity_id} left the building`,
     targets: () => admins,
   },
+  "rto.accepted": {
+    title: "RTO case opened",
+    body: (e) => {
+      const vendor = e.payload?.vendor as string | undefined;
+      return `${e.entity_id}${vendor ? ` · ${vendor}` : ""}`;
+    },
+    targets: () => admins,
+  },
+  "packing.completed": {
+    title: "Packing run completed",
+    body: (e) => `${e.entity_id} · ${(e.payload?.sku as string) ?? "?"} · ${(e.payload?.bags as number) ?? "?"} bags`,
+    targets: () => admins,
+  },
 };
 
 interface CreatedNotification {
@@ -134,7 +148,7 @@ export async function notifyEventNow(e: EventRow): Promise<void> {
       created.map((n) =>
         sendPush(
           { username: n.recipient, role: n.recipientRole },
-          { title: n.title, body: n.body, url: "/", tag: n.entityId ?? undefined },
+          { title: n.title, body: n.body, url: notificationUrl(e.entity_type, n.entityId), tag: n.entityId ?? undefined },
         ),
       ),
     );
@@ -171,6 +185,42 @@ export async function processNewEvents(): Promise<number> {
   const maxId = events[events.length - 1].id;
   await sql`update notification_cursor set last_event_id = ${maxId} where id = 1`;
   return created;
+}
+
+interface RtoDueCase {
+  case_code: string;
+  vendor: string | null;
+  expected_delivery: string;
+  days_overdue: number;
+}
+
+/** Time-based, not event-based — there's no "it's now overdue" event to hang a
+ *  rule off, so this is called straight from the daily rto-reminders cron
+ *  (alongside the email it already sends) instead of going through applyRule.
+ *  Not deduped against the previous day's run, matching that email's own
+ *  behaviour: a case stays visible every day it's due or overdue. */
+export async function notifyRtoDue(due: RtoDueCase[]): Promise<void> {
+  if (due.length === 0) return;
+  const sql = getDb();
+  for (const d of due) {
+    const title = d.days_overdue > 0 ? "RTO past deadline" : "RTO delivery due today";
+    const body = `${d.case_code}${d.vendor ? ` · ${d.vendor}` : ""} — expected ${d.expected_delivery}${
+      d.days_overdue > 0 ? `, ${d.days_overdue} day${d.days_overdue === 1 ? "" : "s"} overdue` : ""
+    }`;
+    await sql`
+      insert into notifications (recipient, recipient_role, type, title, body, entity_type, entity_id)
+      values (null, 'admin', 'rto.due', ${title}, ${body}, 'rto_case', ${d.case_code})
+    `;
+  }
+  const first = due[0];
+  await sendPush(
+    { username: null, role: "admin" },
+    {
+      title: due.length === 1 ? (first.days_overdue > 0 ? "RTO past deadline" : "RTO delivery due today") : `${due.length} RTO deliveries due or overdue`,
+      body: due.length === 1 ? `${first.case_code}${first.vendor ? ` · ${first.vendor}` : ""}` : undefined,
+      url: due.length === 1 ? notificationUrl("rto_case", first.case_code) : "/rto",
+    },
+  );
 }
 
 /** The notifications for a user: those aimed at them by name or by their role. */

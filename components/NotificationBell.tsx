@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Bell, BellSimpleSlash } from "@phosphor-icons/react";
 import { currentPushSubscription, disablePush, enablePush, pushUnavailableReason } from "@/pwa/push";
+import { notificationUrl } from "@/lib/notificationLinks";
 
 interface Notification {
   id: number;
@@ -10,11 +12,13 @@ interface Notification {
   type: string;
   title: string;
   body: string | null;
+  entity_type: string | null;
   entity_id: string | null;
   read_at: string | null;
 }
 
 export default function NotificationBell() {
+  const router = useRouter();
   const [items, setItems] = useState<Notification[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
@@ -102,6 +106,20 @@ export default function NotificationBell() {
     load();
   }
 
+  function openNotification(n: Notification) {
+    setOpen(false);
+    if (!n.read_at) {
+      setItems((prev) => prev.map((i) => (i.id === n.id ? { ...i, read_at: new Date().toISOString() } : i)));
+      setUnread((u) => Math.max(0, u - 1));
+      fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [n.id] }),
+      }).catch(() => {});
+    }
+    router.push(notificationUrl(n.entity_type, n.entity_id));
+  }
+
   async function togglePush() {
     if (pushState === "on") {
       setPushState("busy");
@@ -158,9 +176,11 @@ export default function NotificationBell() {
               <p className="px-3 py-6 text-center text-sm text-[var(--text-muted)]">Nothing yet.</p>
             ) : (
               items.map((n) => (
-                <div
+                <button
                   key={n.id}
-                  className={`flex gap-2 px-3 py-2.5 text-sm ${
+                  type="button"
+                  onClick={() => openNotification(n)}
+                  className={`flex w-full gap-2 px-3 py-2.5 text-left text-sm hover:bg-[var(--panel-border)]/40 ${
                     n.read_at ? "" : "bg-[var(--accent-soft-bg)]"
                   }`}
                 >
@@ -176,7 +196,7 @@ export default function NotificationBell() {
                       {new Date(n.created_at).toLocaleString()}
                     </time>
                   </span>
-                </div>
+                </button>
               ))
             )}
           </div>
