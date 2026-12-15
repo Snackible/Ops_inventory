@@ -1,5 +1,6 @@
 import { getDb } from "./db";
 import type { Role } from "./session";
+import { sendPush } from "./push";
 
 // M7 Notifications: turn events (M0) into notifications aimed at a person or a
 // role, and serve each user the ones meant for them. Modules never call this
@@ -19,7 +20,7 @@ export interface NotificationRow {
   read_at: string | null;
 }
 
-interface EventRow {
+export interface EventRow {
   id: number;
   type: string;
   actor: string | null;
@@ -89,6 +90,59 @@ const RULES: Record<string, Rule> = {
   },
 };
 
+interface CreatedNotification {
+  recipient: string | null;
+  recipientRole: string | null;
+  title: string;
+  body: string | null;
+  entityId: string | null;
+}
+
+/** The one place a rule turns into actual notification rows. Shared by the
+ *  cursor-based catch-up below and the real-time path in lib/events.ts. */
+async function applyRule(
+  sql: ReturnType<typeof getDb>,
+  e: EventRow,
+): Promise<CreatedNotification[]> {
+  const rule = RULES[e.type];
+  if (!rule) return [];
+  const body = rule.body ? rule.body(e) : null;
+  const created: CreatedNotification[] = [];
+  for (const t of rule.targets(e)) {
+    const recipient = "username" in t ? t.username : null;
+    const recipientRole = "role" in t ? t.role : null;
+    await sql`
+      insert into notifications (recipient, recipient_role, type, title, body, entity_type, entity_id, source_event_id)
+      values (${recipient}, ${recipientRole}, ${e.type}, ${rule.title}, ${body}, ${e.entity_type}, ${e.entity_id}, ${e.id})
+    `;
+    created.push({ recipient, recipientRole, title: rule.title, body, entityId: e.entity_id });
+  }
+  return created;
+}
+
+/** Real-time path: called right after an event is logged (lib/events.ts) so a
+ *  push goes out the moment it happens, instead of waiting for someone's
+ *  browser to next poll the bell. Also nudges the cursor forward so the
+ *  catch-up below never re-notifies the same event. Best-effort — never
+ *  throws, since it must not fail the caller's original action. */
+export async function notifyEventNow(e: EventRow): Promise<void> {
+  try {
+    const sql = getDb();
+    const created = await applyRule(sql, e);
+    await sql`update notification_cursor set last_event_id = greatest(last_event_id, ${e.id}) where id = 1`;
+    await Promise.all(
+      created.map((n) =>
+        sendPush(
+          { username: n.recipient, role: n.recipientRole },
+          { title: n.title, body: n.body, url: "/", tag: n.entityId ?? undefined },
+        ),
+      ),
+    );
+  } catch {
+    // Best-effort — the event itself is already durably logged either way.
+  }
+}
+
 /**
  * Catch up: turn every event newer than the cursor into notifications. Cheap and
  * idempotent via the cursor. Called when the bell is read and can also be run
@@ -112,19 +166,7 @@ export async function processNewEvents(): Promise<number> {
 
   let created = 0;
   for (const e of events) {
-    const rule = RULES[e.type];
-    if (rule) {
-      const body = rule.body ? rule.body(e) : null;
-      for (const t of rule.targets(e)) {
-        const recipient = "username" in t ? t.username : null;
-        const recipientRole = "role" in t ? t.role : null;
-        await sql`
-          insert into notifications (recipient, recipient_role, type, title, body, entity_type, entity_id, source_event_id)
-          values (${recipient}, ${recipientRole}, ${e.type}, ${rule.title}, ${body}, ${e.entity_type}, ${e.entity_id}, ${e.id})
-        `;
-        created += 1;
-      }
-    }
+    created += (await applyRule(sql, e)).length;
   }
   const maxId = events[events.length - 1].id;
   await sql`update notification_cursor set last_event_id = ${maxId} where id = 1`;

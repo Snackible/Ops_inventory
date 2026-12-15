@@ -7,7 +7,9 @@
 //
 // Events are append-only. Never update or delete a row.
 
+import { after } from "next/server";
 import { getDb } from "./db";
+import { notifyEventNow } from "./notifications";
 
 // Known event types emitted across the app (from PLAN.md section 5). The column
 // is free text, so a module may add its own — keep the `area.verb` shape.
@@ -76,7 +78,27 @@ export async function logEvent(e: LogEventInput): Promise<number> {
     )
     returning id
   `) as { id: number }[];
-  return rows[0].id;
+  const id = rows[0].id;
+
+  // Notify (in-app + push) right away rather than waiting for the next bell
+  // poll or cursor catch-up. after() defers this past the response, so it
+  // never adds latency to whatever action just logged this event.
+  const row = {
+    id,
+    type: e.type,
+    actor: e.actor ?? null,
+    entity_type: e.entityType ?? null,
+    entity_id: e.entityId ?? null,
+    payload: (e.payload as Record<string, unknown> | null) ?? null,
+  };
+  try {
+    after(() => notifyEventNow(row));
+  } catch {
+    // after() needs an active request scope — e.g. a script calling logEvent
+    // directly. Notifications still catch up via processNewEvents's cursor.
+  }
+
+  return id;
 }
 
 /** Same as logEvent, but swallows errors — for call sites (auth) that must not

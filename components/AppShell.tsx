@@ -5,7 +5,9 @@ import { APP_VERSION, APP_COMMIT } from "@/lib/version";
 import NotificationBell from "./NotificationBell";
 import LogoutButton from "./LogoutButton";
 import ThemeToggle from "./ThemeToggle";
+import RefreshButton from "./RefreshButton";
 import BottomNav from "./BottomNav";
+import PrecacheRoutes from "@/pwa/components/PrecacheRoutes";
 
 // App frame: a quiet sticky header with the brand, notifications and account,
 // and a floating role-aware nav. Content sits in a comfortable reading column.
@@ -19,6 +21,7 @@ export default function AppShell({
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
+      <PrecacheRoutes role={user.role} />
       <header className="sticky top-0 z-20 border-b border-[var(--panel-border)] bg-[color-mix(in_srgb,var(--app-bg)_82%,transparent)] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-[760px] items-center justify-between px-4 py-2.5">
           <Link href="/" className="flex items-center gap-2.5">
@@ -33,6 +36,7 @@ export default function AppShell({
             </span>
           </Link>
           <div className="flex items-center gap-2.5">
+            <RefreshButton />
             <ThemeToggle />
             <NotificationBell />
             <span className="hidden text-sm text-[var(--text-muted)] sm:inline">

@@ -12,7 +12,7 @@ import type { Icon } from "@phosphor-icons/react";
 
 // Each tab carries a hue so the nav reads in colour, not one flat orange — the
 // active chip tints to its area's colour and inactive icons warm to it on hover.
-const TABS: { href: string; label: string; Icon: Icon; roles: Role[]; hue: string }[] = [
+export const TABS: { href: string; label: string; Icon: Icon; roles: Role[]; hue: string }[] = [
   { href: "/", label: "Home", Icon: House, roles: ["operator", "qc"], hue: "accent" },
   { href: "/inventory", label: "Inventory", Icon: Cube, roles: ["admin"], hue: "accent" },
   { href: "/inward", label: "Inward", Icon: Package, roles: ["operator", "admin"], hue: "c-blue" },

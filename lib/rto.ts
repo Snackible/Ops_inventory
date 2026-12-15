@@ -36,16 +36,9 @@ export const RTO_CONDITIONS: { value: RtoCondition; label: string }[] = [
   { value: "primary_damaged", label: "Primary damaged" },
 ];
 
-export const RTO_ACTIONS: { value: RtoAction; label: string }[] = [
-  { value: "resold", label: "Resold" },
-  { value: "repacked_sold", label: "Repacked-sold" },
-  { value: "clearance", label: "Clearance" },
-  { value: "staff_sale", label: "Staff sale" },
-  { value: "donated", label: "Donated" },
-  { value: "sampled", label: "Sampled" },
-  { value: "disposed", label: "Disposed" },
-  { value: "reused", label: "Reused (back to stock)" },
-];
+// Moved to lib/rtoActions.ts (re-exported here) so a client component can use
+// it without pulling in this file's DB/event imports.
+export { RTO_ACTIONS } from "./rtoActions";
 
 export const RTO_CHANNELS: { value: string; label: string }[] = [
   { value: "resale", label: "Resale (distributor)" },

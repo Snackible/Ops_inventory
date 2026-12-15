@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell } from "@phosphor-icons/react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Bell, BellSimpleSlash } from "@phosphor-icons/react";
+import { currentPushSubscription, disablePush, enablePush, pushUnavailableReason } from "@/pwa/push";
 
 interface Notification {
   id: number;
@@ -18,6 +19,18 @@ export default function NotificationBell() {
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // How far to nudge the panel right so it never runs off the left edge of the
+  // screen — see the useLayoutEffect below. 0 until measured.
+  const [shiftX, setShiftX] = useState(0);
+
+  // Device capability is static, so it's computed once up front rather than in
+  // an effect — only the "is this device already subscribed?" check is really
+  // async, and that's the only part the effect below needs to do.
+  const [pushReason, setPushReason] = useState<string | null>(() => pushUnavailableReason());
+  const [pushState, setPushState] = useState<"unsupported" | "off" | "on" | "busy">(() =>
+    pushUnavailableReason() ? "unsupported" : "off",
+  );
 
   const load = useCallback(async () => {
     try {
@@ -39,6 +52,17 @@ export default function NotificationBell() {
     return () => clearInterval(t);
   }, [load]);
 
+  // Whether this device is already subscribed is the one thing that genuinely
+  // needs an async check — capability was already decided above.
+  useEffect(() => {
+    if (pushReason) return;
+    currentPushSubscription()
+      .then((sub) => setPushState(sub ? "on" : "off"))
+      .catch(() => setPushState("off"));
+    // Runs once on mount; pushReason is static for the component's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Close the dropdown on an outside click.
   useEffect(() => {
     if (!open) return;
@@ -49,6 +73,26 @@ export default function NotificationBell() {
     return () => document.removeEventListener("mousedown", onClick);
   }, [open]);
 
+  // The panel is anchored `right-0` to the bell's own tiny wrapper, which sits
+  // well left of the screen's right edge (username/role/sign-out follow it in
+  // the header). At 18rem wide that overflows off the left edge of a phone
+  // screen — this clamps it back on screen right after it mounts, before paint.
+  useLayoutEffect(() => {
+    const el = panelRef.current;
+    // Nothing to measure while closed (unmounted) — leave the last value; it's
+    // inert and gets overwritten before the panel is next shown anyway.
+    if (!open || !el) return;
+    const margin = 12;
+    const rect = el.getBoundingClientRect();
+    let shift = 0;
+    if (rect.left < margin) {
+      shift = margin - rect.left;
+    } else if (rect.right + shift > window.innerWidth - margin) {
+      shift = Math.min(shift, window.innerWidth - margin - rect.right);
+    }
+    setShiftX(shift);
+  }, [open]);
+
   async function markAll() {
     await fetch("/api/notifications", {
       method: "POST",
@@ -56,6 +100,23 @@ export default function NotificationBell() {
       body: JSON.stringify({ all: true }),
     }).catch(() => {});
     load();
+  }
+
+  async function togglePush() {
+    if (pushState === "on") {
+      setPushState("busy");
+      await disablePush();
+      setPushState("off");
+      return;
+    }
+    setPushState("busy");
+    try {
+      await enablePush();
+      setPushState("on");
+    } catch (e) {
+      setPushReason(e instanceof Error ? e.message : "Could not enable notifications");
+      setPushState("off");
+    }
   }
 
   return (
@@ -77,7 +138,11 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-9 z-20 w-72 overflow-hidden rounded-xl border border-[var(--panel-border)] bg-[var(--panel-bg)] shadow-lg">
+        <div
+          ref={panelRef}
+          style={{ transform: shiftX ? `translateX(${shiftX}px)` : undefined }}
+          className="absolute right-0 top-9 z-20 w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-[var(--panel-border)] bg-[var(--panel-bg)] shadow-lg"
+        >
           <div className="flex items-center justify-between border-b border-[var(--panel-border)] px-3 py-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
               Notifications
@@ -113,6 +178,36 @@ export default function NotificationBell() {
                   </span>
                 </div>
               ))
+            )}
+          </div>
+          <div className="border-t border-[var(--panel-border)] px-3 py-2">
+            {pushState === "unsupported" ? (
+              <p className="text-[11px] text-[var(--text-muted)]">{pushReason}</p>
+            ) : (
+              <button
+                onClick={togglePush}
+                disabled={pushState === "busy"}
+                className="flex w-full items-center justify-between text-xs text-[var(--text-secondary)]"
+              >
+                <span className="flex items-center gap-1.5">
+                  {pushState === "on" ? <Bell size={13} /> : <BellSimpleSlash size={13} />}
+                  Push notifications on this device
+                </span>
+                <span
+                  className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${
+                    pushState === "on" ? "bg-[var(--accent)]" : "bg-[var(--panel-border-strong)]"
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${
+                      pushState === "on" ? "translate-x-3.5" : "translate-x-0.5"
+                    }`}
+                  />
+                </span>
+              </button>
+            )}
+            {pushReason && pushState !== "unsupported" && (
+              <p className="mt-1 text-[11px] text-[var(--danger)]">{pushReason}</p>
             )}
           </div>
         </div>

@@ -97,3 +97,48 @@ self.addEventListener("fetch", (event) => {
   // Everything else (pages, API GETs) → network-first with cache fallback.
   event.respondWith(networkFirst(request));
 });
+
+// Web push: show the notification the server sent, open/focus the app on
+// tap, and resubscribe if the browser ever rotates the subscription under us.
+self.addEventListener("push", (event) => {
+  let data = { title: "Ops Inventory" };
+  try {
+    if (event.data) data = { ...data, ...event.data.json() };
+  } catch {
+    // non-JSON payload — just show the default title
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: data.tag,
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = event.notification.data?.url || "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const existing = list.find((c) => new URL(c.url).pathname === url);
+      if (existing) return existing.focus();
+      return self.clients.openWindow(url);
+    }),
+  );
+});
+
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    self.registration.pushManager
+      .subscribe(event.oldSubscription ? { applicationServerKey: event.oldSubscription.options.applicationServerKey, userVisibleOnly: true } : undefined)
+      .then((sub) => fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sub.toJSON()),
+      }))
+      .catch(() => {}),
+  );
+});

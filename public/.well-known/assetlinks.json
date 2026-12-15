@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.snackible.opsinventory",
+      "sha256_cert_fingerprints": [
+        "1C:25:3E:73:3E:02:92:EE:DF:4C:EC:64:41:61:E7:CC:C8:92:30:E9:00:55:5E:CC:60:11:4E:B7:EB:3D:8E:CE"
+      ]
+    }
+  }
+]
