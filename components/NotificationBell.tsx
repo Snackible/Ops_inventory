@@ -141,7 +141,7 @@ export default function NotificationBell() {
         <div
           ref={panelRef}
           style={{ transform: shiftX ? `translateX(${shiftX}px)` : undefined }}
-          className="absolute right-0 top-9 z-20 w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-[var(--panel-border)] bg-[var(--panel-bg)] shadow-xl ring-1 ring-black/30"
+          className="absolute right-0 top-9 z-20 w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border-2 border-[var(--panel-border-strong)] bg-[var(--panel-bg)] shadow-2xl ring-1 ring-black/60"
         >
           <div className="flex items-center justify-between border-b border-[var(--panel-border)] px-3 py-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -180,7 +180,7 @@ export default function NotificationBell() {
               ))
             )}
           </div>
-          <div className="rounded-b-xl border-t border-[var(--panel-border)] bg-[var(--accent-soft-bg)]/40 px-3 py-2">
+          <div className="rounded-b-xl border-t border-[var(--panel-border)] bg-[var(--accent-soft-bg)] px-3 py-2">
             {pushState === "unsupported" ? (
               <p className="text-[11px] text-[var(--text-muted)]">{pushReason}</p>
             ) : (
