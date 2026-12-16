@@ -10,7 +10,10 @@ import { optionalEnv } from "./env";
 // PHOTO_DRIVE_FOLDER_ID must be a folder inside a SHARED DRIVE with the service
 // account added as a member. supportsAllDrives=true is required on the call.
 
-const SCOPE = "https://www.googleapis.com/auth/drive.file";
+// Full "drive" scope, not "drive.file": drive.file only sees files this app
+// created itself, so a folder that a person made and shared with the service
+// account comes back 404. The account can still only reach what's shared with it.
+const SCOPE = "https://www.googleapis.com/auth/drive";
 
 export const isPhotosConfigured = Boolean(
   optionalEnv("GOOGLE_SERVICE_ACCOUNT_EMAIL") &&
