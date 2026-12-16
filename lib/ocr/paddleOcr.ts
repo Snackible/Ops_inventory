@@ -9,7 +9,7 @@
 
 const MIN_SPACING_TEXT_PX = 11;
 
-export type PaddleWord = { text: string; dot?: boolean; wideGap?: boolean; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
+export type PaddleWord = { text: string; ang?: number; dot?: boolean; wideGap?: boolean; confidence: number; bbox: { x0: number; y0: number; x1: number; y1: number } };
 export type PaddleProgress = { stage: "loading" | "reading"; pct: number };
 
 const ORT_VERSION = "1.22.0";
@@ -457,6 +457,7 @@ async function recognizeBoxes(m: Models, canvas: HTMLCanvasElement, boxes: Box[]
       words.push({
         text,
         confidence: (cur.reduce((n, c) => n + c.p, 0) / cur.length) * 100,
+        ang: Math.atan2(uy, ux), // direction the line runs (0 = left to right)
         bbox: { x0: cx - ww / 2, x1: cx + ww / 2, y0: cy - wordH / 2, y1: cy + wordH / 2 },
       });
       cur = [];

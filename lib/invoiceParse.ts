@@ -59,7 +59,7 @@ function parseDate(text: string): string | null {
 // Counts may be grouped ("2,600" or Indian "2,23,114") and carry unit words
 // like Pkt/Nos; weights are kg/g. A "55g" inside the description is a pack
 // size, not the quantity — see pickQty.
-const QTY = /(?<![\d.,])(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(kgs?|kilograms?|gms?|grms?|grams?|g|pcs?|pkts?|packets?|nos|units?|pieces?|boxes|box|bags?)\b/i;
+const QTY = /(?<![\d.,(])(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(kgs?|kilograms?|gms?|grms?|grams?|g|pcs?|pkts?|packets?|nos|units?|pieces?|boxes|box|bags?)\b/i;
 
 const toNumber = (raw: string) =>
   /^\d{1,3}(,\d{2,3})+(\.\d+)?$/.test(raw) ? Number(raw.replace(/,/g, "")) : Number(raw.replace(",", "."));
@@ -99,6 +99,8 @@ const STOP = new Set(["and", "with", "for", "the", "all", "pack", "packs", "box"
 const wordSet = (t: string) => {
   const out = new Set<string>();
   const cleaned = t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // Jalapeño -> Jalapeno
     .toLowerCase()
     .replace(/\d+(\.\d+)?\s*(kgs?|gms?|grms?|grams?|g|ml)\b/g, " ")
     .replace(/[^a-z\s]/g, " ");
@@ -111,6 +113,28 @@ const wordSet = (t: string) => {
   return out;
 };
 
+function editDistance(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return prev[b.length];
+}
+
+/** Same word allowing a slip or a spelling variant (Bhakharwadi / Bhakarwadi). */
+function sameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 5) return false;
+  return editDistance(a, b) <= (Math.min(a.length, b.length) >= 8 ? 2 : 1);
+}
+
 /** The flavour a goods line most likely means: needs at least two words in common,
  *  covering most of the flavour's name or most of the line; of those, the closest. */
 export function bestFlavour<T extends { name: string }>(description: string, flavours: T[]): T | undefined {
@@ -118,11 +142,16 @@ export function bestFlavour<T extends { name: string }>(description: string, fla
   let best: T | undefined;
   let bestScore = 0;
   for (const f of flavours) {
-    const fw = wordSet(f.name);
+    const fw = wordSet(f.name.replace(/\(.*?\)/g, " "));
     if (fw.size === 0 || d.size === 0) continue;
     let shared = 0;
     fw.forEach((w) => {
-      if (d.has(w)) shared++;
+      for (const x of d) {
+        if (sameWord(w, x)) {
+          shared++;
+          break;
+        }
+      }
     });
     if (shared < 2) continue;
     const recall = shared / fw.size;
@@ -156,16 +185,24 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
   // stay on the same row as its label.
   // A printed invoice number has a digit; the label ("Invoice No.") often sits on
   // one row with the number on the next, so look on both.
-  const NUM = /\b[A-Z0-9]*\d[A-Z0-9]*(?:[/\-][A-Z0-9]+)+\b|\b[A-Z]{0,4}\d{3,}[A-Z0-9]*\b/i;
+  // Structured numbers ("SSPL/00718/26-27", "1283/26-27") beat bare digit runs
+  // ("207" from an address), so look for them first across both candidate rows.
+  const NUM_STRUCT = /\b(?:[A-Z]{1,6}[/\-])?[A-Z0-9]*\d[A-Z0-9]*(?:[/\-][A-Z0-9]+)+\b/i;
+  const NUM_PLAIN = /\b[A-Z]{0,4}\d{3,}[A-Z0-9]*\b/i;
+  const notDate = (m: RegExpMatchArray | null) => (m && !/^\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3})[-/.]\d{2,4}$/.test(m[0]) ? m[0] : null);
   let invoiceNo: string | null = null;
   const labelAt = rows.findIndex((r) => /\b(?:invoice|challan|bill)\s*(?:no|number|#)/i.test(r) || /\binv(?:oice)?\s*[:#]/i.test(r));
   if (labelAt >= 0) {
     const after = rows[labelAt].replace(/^.*?(?:invoice|challan|bill)\s*(?:no|number|#)?\.?\s*[:#]?/i, "");
-    invoiceNo = after.match(NUM)?.[0] ?? rows[labelAt + 1]?.match(NUM)?.[0] ?? null;
+    const cands = [after, rows[labelAt + 1] ?? ""];
+    invoiceNo =
+      cands.map((c) => notDate(c.match(NUM_STRUCT))).find(Boolean) ??
+      cands.map((c) => notDate(c.match(NUM_PLAIN))).find(Boolean) ??
+      null;
   }
   const poRef =
     text.match(/\bPO[/\-][A-Z0-9][A-Z0-9/\-]*/i)?.[0] ??
-    text.match(/\b(?:p\.?\s?o\.?|purchase\s*order)\s*(?:no|number|ref)?\s*\.?\s*[:\-#]?\s*([A-Z0-9][A-Z0-9/\-]{3,})/i)?.[1] ??
+    text.match(/\b(?:p\.?\s?o\b\.?|purchase\s*order)\s*(?:no|number|ref)?\s*\.?\s*[:\-#]?\s*([A-Z0-9][A-Z0-9/\-]{3,})/i)?.[1] ??
     null;
   // Prefer a date on a row that mentions "date"; otherwise the first date anywhere.
   const invoiceDate =
@@ -179,20 +216,26 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
   const known = [...flavours.map((f) => f.name), ...(vendor?.products ?? [])];
   const PACK = /\b\d+(?:\.\d+)?\s*(?:kgs?|gms?|grms?|grams?|g|ml|ltrs?)\b/i;
   const NOISE = /gstin|fssai|survey|contact|e-?mail|district|state name|road|buyer|account|a\/c|ifsc|bank/i;
-  const describe = (row: string) =>
-    row
-      .split(/\b\d{8}\b/)[0] // everything left of the HSN column
+  const describe = (row: string) => {
+    // The product name sits next to the HSN column — usually left of it, but some
+    // layouts put the serial number and HSN first and the name after.
+    const parts = row.split(/\b\d{8}\b/);
+    const text = /[A-Za-z]{3}/.test(parts[0]) ? parts[0] : (parts[1] ?? parts[0]);
+    return text
       .replace(/^[^A-Za-z]*(?:[A-Za-z]\s+)?(?=[A-Za-z]{3})/, "") // serial no. ("1 ", "T ")
-      .replace(/\s+[\d,]+\.\d{2}\b.*$/, "") // trailing amount ("2,23,114.00")
+      .replace(/\s+[\d,]+\.\d{2,}\b.*$/, "") // trailing figures ("2,23,114.00")
       .replace(/\b(\w+)(\s+\1\b)+/gi, "$1") // "Jawar Jawar" from a merged row
       .replace(/\s+/g, " ")
       .trim();
+  };
 
   const cands: { row: number; description: string }[] = [];
   const seen = new Set<string>();
   rows.forEach((row, i) => {
-    const isKnown = anyMatch(row, known) || flavours.some((f) => anyMatch(f.name, [row]));
+    const isKnown =
+      anyMatch(row, known) || flavours.some((f) => anyMatch(f.name, [row])) || Boolean(bestFlavour(describe(row), flavours));
     const looksLikeGoods = PACK.test(row) && /[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(describe(row)) && !NOISE.test(row);
+    if (/\btotal\b/i.test(row)) return;
     if (!isKnown && !looksLikeGoods) return;
     const description = describe(row);
     if (!description) return;
@@ -202,18 +245,32 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
     cands.push({ row: i, description });
   });
 
-  // Counted quantities (whole numbers + a count unit) across the whole document.
-  const counts: { quantity: number; unit: "pcs" }[] = [];
+  // Quantities in reading order: the first counted or weighed figure on each row
+  // that isn't a totals row. A count is a whole number ("2,600 Pkt"); a weight may
+  // have decimals ("50.00 Kgs"). A bare grams figure is a pack size, so it is skipped.
+  const qtys: { quantity: number; unit: "kg" | "pcs" }[] = [];
   rows.forEach((row) => {
+    if (/\btotal\b/i.test(row)) return;
     for (const m of row.matchAll(new RegExp(QTY.source, "gi"))) {
-      if (unitOf(m[2]) === "pcs" && !/[.]/.test(m[1])) counts.push({ quantity: toNumber(m[1]), unit: "pcs" });
+      const unit = unitOf(m[2]);
+      if (unit === "g") continue;
+      if (unit === "pcs" && /[.]/.test(m[1])) continue; // a rate like "12.55 Pkt"
+      qtys.push({ quantity: toNumber(m[1]), unit });
+      break;
     }
   });
-  const pairByOrder = cands.length > 0 && cands.length === counts.length;
+  const kgFigure = (row: string) =>
+    /\bkgs?\b/i.test(row) ? row.match(/(?<![\d.,])(\d{1,6}\.\d{3})(?![\d.])/)?.[1] : undefined;
+  const pairByOrder = cands.length > 0 && cands.length === qtys.length;
 
   const lines: ScannedLine[] = cands.map((c, idx) => {
-    if (pairByOrder) return { description: c.description, quantity: counts[idx].quantity, unit: "pcs" as const };
-    const q = pickQty(rows[c.row], rows[c.row + 1]);
+    if (pairByOrder) return { description: c.description, ...qtys[idx] };
+    const next = rows[c.row + 1];
+    const q = pickQty(rows[c.row], next && !/\btotal\b/i.test(next) ? next : undefined);
+    if (!q) {
+      const kg = kgFigure(rows[c.row]);
+      if (kg) return { description: c.description, quantity: Number(kg), unit: "kg" as const };
+    }
     return { description: c.description, quantity: q ? q.quantity : null, unit: q ? q.unit : null };
   });
 
