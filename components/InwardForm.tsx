@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { UploadSimple, X } from "@phosphor-icons/react";
+import { Camera, UploadSimple, X } from "@phosphor-icons/react";
+import type { ScannedInvoice } from "@/lib/invoiceScan";
 import { anyMatch } from "@/lib/textMatch";
 import { poCardOptions, vendorDigits, type POCard } from "@/lib/poCardMatch";
 import SearchableSelect, { type SearchableOption } from "./SearchableSelect";
@@ -50,6 +51,31 @@ async function post(url: string, body: unknown) {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+// Phone photos are 3-8 MB; the scanner only needs legible text, so shrink them
+// before upload (also keeps well under the API's size limits).
+async function shrinkImage(file: File): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.82));
+    if (!blob) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
+const normName = (n: string) =>
+  n
+    .toLowerCase()
+    .replace(/\b(pvt|private|ltd|limited|llp|inc|co|company)\b/g, " ")
+    .replace(/[^a-z0-9]/g, "");
 
 const OTHER_PO = "__other__";
 const SHOW_ALL = "__show_all__";
@@ -99,6 +125,17 @@ export default function InwardForm({
   const [labelPhotoUrl, setLabelPhotoUrl] = useState<string | null>(null);
   const [labelPhotoName, setLabelPhotoName] = useState<string | null>(null);
   const [labelPhotoUploading, setLabelPhotoUploading] = useState(false);
+  // Invoice / DC scan: the photo is read once, the fields it fills are ordinary
+  // form fields the team can still edit, and its goods lines are applied one at
+  // a time (each lot is registered separately).
+  const [scan, setScan] = useState<ScannedInvoice | null>(null);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanVendorMissing, setScanVendorMissing] = useState(false);
+  const [activeLine, setActiveLine] = useState<number | null>(null);
+  const [doneLines, setDoneLines] = useState<number[]>([]);
+  const [qtyKey, setQtyKey] = useState(0); // remounts KgInput to apply a scanned unit
+  const [qtyUnit, setQtyUnit] = useState<"kg" | "pcs">("kg");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
@@ -268,7 +305,10 @@ export default function InwardForm({
 
   async function onInvoiceChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (file) await uploadInvoice(file);
+  }
+
+  async function uploadInvoice(file: File) {
     setInvoiceName(file.name);
     setInvoiceUrl(null);
     setInvoiceUploading(true);
@@ -291,6 +331,90 @@ export default function InwardForm({
   function clearInvoice() {
     setInvoiceUrl(null);
     setInvoiceName(null);
+  }
+
+  function applyLine(sc: ScannedInvoice, i: number, vendorOverride?: VendorOption) {
+    const line = sc.lines[i];
+    if (!line) return;
+    setActiveLine(i);
+    const f = flavourList.find((f) => anyMatch(f.name, [line.description]));
+    if (f) {
+      // Set directly rather than via onFlavourSelect: that would auto-pick/clear
+      // the vendor and wipe the PO the scan just filled in.
+      setFlavourCode(f.code);
+      setVendorExpanded(false);
+    }
+    const v = vendorOverride ?? vendorList.find((v) => v.code === vendorCode);
+    if (v) setVendorCode(v.code);
+    const unit = line.unit === "pcs" ? "pcs" : "kg";
+    setQtyUnit(unit);
+    setIsPcs(unit === "pcs");
+    setQtyKey((k) => k + 1);
+    setQuantityKg(
+      line.quantity === null ? "" : String(line.unit === "g" ? line.quantity / 1000 : line.quantity),
+    );
+  }
+
+  async function onScanChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const picked = e.target.files?.[0];
+    e.target.value = "";
+    if (!picked) return;
+    setScanBusy(true);
+    setScanError(null);
+    setScan(null);
+    setDoneLines([]);
+    setActiveLine(null);
+    try {
+      const file = await shrinkImage(picked);
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/inward/scan", { method: "POST", body: form });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.ok === false) throw new Error(json.error ?? `Scan failed (${res.status})`);
+      const sc = json.data.scan as ScannedInvoice;
+      setScan(sc);
+      // Keep the photo as the lot's invoice attachment too.
+      void uploadInvoice(file);
+
+      let vendorMatch: VendorOption | undefined;
+      if (sc.vendorName) {
+        const n = normName(sc.vendorName);
+        vendorMatch = vendorList.find((v) => {
+          const vn = normName(v.name);
+          return vn && n && (vn.includes(n) || n.includes(vn));
+        });
+      }
+      setScanVendorMissing(Boolean(sc.vendorName) && !vendorMatch);
+      if (vendorMatch) {
+        setVendorCode(vendorMatch.code);
+        setPoSelection("");
+        setPoRef("");
+      }
+      if (sc.poRef) {
+        const target = normName(sc.poRef);
+        const card = poCards.find((c) => normName(c.poNumber) === target);
+        if (card && poCardsConfigured) {
+          setPoSelection(card.id);
+        } else if (poCardsConfigured) {
+          setPoSelection(OTHER_PO);
+          setPoRef(sc.poRef);
+        } else {
+          setPoRef(sc.poRef);
+        }
+      }
+      if (sc.lines.length > 0) applyLine(sc, 0, vendorMatch);
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : "Couldn't scan that photo");
+    } finally {
+      setScanBusy(false);
+    }
+  }
+
+  function clearScan() {
+    setScan(null);
+    setActiveLine(null);
+    setDoneLines([]);
+    setScanVendorMissing(false);
   }
 
   async function onLabelPhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -320,7 +444,8 @@ export default function InwardForm({
     setLabelPhotoName(null);
   }
 
-  const poRefToSend = poSelection === OTHER_PO ? poRef.trim() || null : poSelection
+  // Without PO Cards configured the field is plain text and poSelection is never set.
+  const poRefToSend = !poCardsConfigured || poSelection === OTHER_PO ? poRef.trim() || null : poSelection
     ? poOptions.find((p) => p.id === poSelection)?.poNumber ?? null
     : null;
 
@@ -348,10 +473,20 @@ export default function InwardForm({
       setQuantityKg("");
       setMfgDate("");
       setBestBefore("");
-      setPoSelection("");
-      setPoRef("");
-      clearInvoice();
       clearLabelPhoto();
+      // More goods lines on the scanned invoice? Move straight to the next one,
+      // keeping the PO and invoice attachment they share.
+      const done = scan && activeLine !== null ? [...doneLines, activeLine] : doneLines;
+      const next = scan ? scan.lines.findIndex((_, i) => !done.includes(i)) : -1;
+      if (scan && activeLine !== null) setDoneLines(done);
+      if (scan && next !== -1) {
+        applyLine(scan, next);
+      } else {
+        setActiveLine(null);
+        setPoSelection("");
+        setPoRef("");
+        clearInvoice();
+      }
       router.refresh();
     } catch (e) {
       if (e instanceof QueuedError) {
@@ -431,6 +566,76 @@ export default function InwardForm({
           pending the admin arrival check.
         </div>
       )}
+
+      <div className="rounded-lg border border-dashed border-[var(--panel-border-strong)] p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            htmlFor="invoice-scan"
+            className={`btn btn-primary shrink-0 gap-1.5 px-3 py-1.5 text-xs ${scanBusy ? "pointer-events-none opacity-60" : ""}`}
+          >
+            <Camera size={14} />
+            {scanBusy ? "Reading…" : scan ? "Scan another" : "Scan invoice / DC"}
+          </label>
+          <input
+            id="invoice-scan"
+            type="file"
+            accept="image/*,application/pdf"
+            capture="environment"
+            onChange={onScanChange}
+            disabled={scanBusy}
+            className="sr-only"
+          />
+          <span className="text-[11px] text-[var(--text-muted)]">
+            Take a photo — vendor, PO and items fill in below for you to check.
+          </span>
+        </div>
+        {scanError && <p className="mt-2 text-xs text-[var(--danger)]">{scanError}</p>}
+        {scan && (
+          <div className="mt-3 space-y-2 text-xs">
+            <p className="text-[var(--text-secondary)]">
+              <span className="font-semibold">Read from the document — check before registering.</span>{" "}
+              {scan.vendorName ?? "Vendor not found"}
+              {scan.invoiceNo ? ` · Inv ${scan.invoiceNo}` : ""}
+              {scan.poRef ? ` · ${scan.poRef}` : ""}
+            </p>
+            {scanVendorMissing && (
+              <p className="text-[var(--warn)]">
+                &ldquo;{scan.vendorName}&rdquo; isn&apos;t in the vendor list — pick the vendor yourself.
+              </p>
+            )}
+            {scan.lines.length === 0 ? (
+              <p className="text-[var(--text-muted)]">No item lines were found — fill the lot in by hand.</p>
+            ) : (
+              <ul className="space-y-1">
+                {scan.lines.map((l, i) => {
+                  const isDone = doneLines.includes(i);
+                  return (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        onClick={() => applyLine(scan, i)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left ${
+                          activeLine === i
+                            ? "border-[var(--accent)] bg-[var(--accent-soft-bg)]"
+                            : "border-[var(--panel-border)]"
+                        } ${isDone ? "opacity-50" : ""}`}
+                      >
+                        <span className="min-w-0 truncate">{l.description}</span>
+                        <span className="shrink-0 text-[var(--text-muted)]">
+                          {isDone ? "registered" : l.quantity !== null ? `${l.quantity} ${l.unit ?? ""}` : "qty ?"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <button type="button" onClick={clearScan} className="text-[var(--text-muted)] underline">
+              Clear scan
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
@@ -523,7 +728,7 @@ export default function InwardForm({
 
         <label className="flex flex-col gap-1">
           <span className={label}>Quantity ({isPcs ? "pcs" : "kg"})</span>
-          <KgInput className={field} value={quantityKg} onChange={setQuantityKg} required allowPcs onPcsChange={setIsPcs} />
+          <KgInput key={qtyKey} className={field} value={quantityKg} onChange={setQuantityKg} required allowPcs onPcsChange={setIsPcs} initialUnit={qtyUnit} />
         </label>
 
         <label className="flex flex-col gap-1">

@@ -44,6 +44,7 @@ export default function KgInput({
   id,
   allowPcs,
   onPcsChange,
+  initialUnit = "kg",
 }: {
   /** The quantity in kg, as a string — same shape the rest of the form state uses. */
   value: string;
@@ -62,8 +63,10 @@ export default function KgInput({
    *  `onPcsChange` and must store the unit alongside. */
   allowPcs?: boolean;
   onPcsChange?: (isPcs: boolean) => void;
+  /** Starting unit; remount (change `key`) to apply a new one from outside. */
+  initialUnit?: Unit;
 }) {
-  const [unit, setUnit] = useState<Unit>("kg");
+  const [unit, setUnit] = useState<Unit>(initialUnit);
   const [raw, setRaw] = useState(() => kgToDisplay(value, unit));
   const lastEmitted = useRef(value);
 
