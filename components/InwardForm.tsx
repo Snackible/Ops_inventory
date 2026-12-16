@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, UploadSimple, X } from "@phosphor-icons/react";
+import { Camera, Plus, UploadSimple, X } from "@phosphor-icons/react";
 import { normName, parseInvoiceText, type ScannedInvoice } from "@/lib/invoiceParse";
 import { shrinkImage, uploadPhotoFile } from "@/lib/uploadPhoto";
 import { readDocumentRows } from "@/lib/ocr/readDocument";
@@ -116,7 +116,22 @@ export default function InwardForm({
   const [qtyUnit, setQtyUnit] = useState<"kg" | "pcs">("kg");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<string[]>([]);
+  // One inward can bring several items (flavours). Each becomes its own lot with
+  // its own batch number, sharing the vendor, PO, arrival date and invoice — and
+  // the arrival check accepts or rejects each lot separately.
+  // "Add another item" stages the item being filled in and clears it for the next.
+  interface StagedItem {
+    flavourCode: string;
+    productName: string;
+    quantity: number;
+    uom: "kg" | "pcs";
+    mfgDate: string | null;
+    bestBefore: string | null;
+    labelPhotoUrl: string | null;
+    scanLine: number | null;
+  }
+  const [staged, setStaged] = useState<StagedItem[]>([]);
   const [queued, setQueued] = useState(false);
 
   const noMasters = flavourList.length === 0 || vendorList.length === 0;
@@ -416,36 +431,95 @@ export default function InwardForm({
     ? poOptions.find((p) => p.id === poSelection)?.poNumber ?? null
     : null;
 
+  /** The item currently being filled in, if it's complete enough to register. */
+  function currentItem(): StagedItem | null {
+    if (!flavourCode || !(Number(quantityKg) > 0)) return null;
+    return {
+      flavourCode,
+      productName: flavour?.name ?? flavourCode,
+      quantity: Number(quantityKg),
+      uom: isPcs ? "pcs" : "kg",
+      mfgDate: mfgDate || null,
+      bestBefore: bestBefore || null,
+      labelPhotoUrl,
+      scanLine: activeLine,
+    };
+  }
+
+  function clearItemFields() {
+    setQuantityKg("");
+    setMfgDate("");
+    setBestBefore("");
+    clearLabelPhoto();
+  }
+
+  function addAnotherItem() {
+    const item = currentItem();
+    if (!item) {
+      setError("Pick a flavour and enter a quantity before adding another item.");
+      return;
+    }
+    setError(null);
+    setStaged((cur) => [...cur, item]);
+    setFlavourCode("");
+    clearItemFields();
+    setQtyKey((k) => k + 1);
+    if (scan && item.scanLine !== null) {
+      const done = [...doneLines, item.scanLine];
+      setDoneLines(done);
+      const next = scan.lines.findIndex((_, i) => !done.includes(i));
+      if (next !== -1) applyLine(scan, next);
+      else setActiveLine(null);
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const last = currentItem();
+    const items = last ? [...staged, last] : staged;
+    if (items.length === 0) {
+      setError("Pick a flavour and enter a quantity.");
+      return;
+    }
     setBusy(true);
     setError(null);
-    setCreated(null);
+    setCreated([]);
     setQueued(false);
+    const codes: string[] = [];
+    let queuedAny = false;
+    let doneCount = 0;
     try {
-      const data = await postJson<{ batch: { batch_code: string } }>("/api/inward/batches", {
-        flavourCode,
-        vendorCode,
-        productName: flavour?.name ?? flavourCode,
-        quantityKg: Number(quantityKg),
-        uom: isPcs ? "pcs" : "kg",
-        arrivalDate,
-        mfgDate: mfgDate || null,
-        bestBefore: bestBefore || null,
-        poRef: poRefToSend,
-        labelPhotoUrl,
-        invoiceUrl,
-      });
-      setCreated(data.batch.batch_code);
-      setQuantityKg("");
-      setMfgDate("");
-      setBestBefore("");
-      clearLabelPhoto();
-      // More goods lines on the scanned invoice? Move straight to the next one,
+      for (const item of items) {
+        try {
+          const data = await postJson<{ batch: { batch_code: string } }>("/api/inward/batches", {
+            flavourCode: item.flavourCode,
+            vendorCode,
+            productName: item.productName,
+            quantityKg: item.quantity,
+            uom: item.uom,
+            arrivalDate,
+            mfgDate: item.mfgDate,
+            bestBefore: item.bestBefore,
+            poRef: poRefToSend,
+            labelPhotoUrl: item.labelPhotoUrl,
+            invoiceUrl,
+          });
+          codes.push(data.batch.batch_code);
+        } catch (err) {
+          if (!(err instanceof QueuedError)) throw err;
+          queuedAny = true; // saved on the device — it registers when back online
+        }
+        doneCount++;
+      }
+      setCreated(codes);
+      setQueued(queuedAny);
+      setStaged([]);
+      clearItemFields();
+      // More lines left on a scanned invoice? Move straight to the next one,
       // keeping the PO and invoice attachment they share.
-      const done = scan && activeLine !== null ? [...doneLines, activeLine] : doneLines;
+      const done = [...doneLines, ...items.map((it) => it.scanLine).filter((n): n is number => n !== null)];
       const next = scan ? scan.lines.findIndex((_, i) => !done.includes(i)) : -1;
-      if (scan && activeLine !== null) setDoneLines(done);
+      if (scan) setDoneLines(done);
       if (scan && next !== -1) {
         applyLine(scan, next);
       } else {
@@ -455,19 +529,15 @@ export default function InwardForm({
         clearInvoice();
       }
       router.refresh();
-    } catch (e) {
-      if (e instanceof QueuedError) {
-        setQueued(true);
-        setQuantityKg("");
-        setMfgDate("");
-        setBestBefore("");
-        setPoSelection("");
-        setPoRef("");
-        clearInvoice();
-        clearLabelPhoto();
-        return;
-      }
-      setError(e instanceof Error ? e.message : "Something went wrong");
+    } catch (err) {
+      // Some items may already be registered — keep only the ones that weren't.
+      const failedFrom = items.slice(doneCount);
+      setStaged(failedFrom.filter((it) => it !== last));
+      if (codes.length > 0) setCreated(codes);
+      setError(
+        (err instanceof Error ? err.message : "Something went wrong") +
+          (codes.length > 0 ? ` — ${codes.join(", ")} registered; the rest are still listed.` : ""),
+      );
     } finally {
       setBusy(false);
     }
@@ -527,10 +597,16 @@ export default function InwardForm({
           {error}
         </div>
       )}
-      {created && (
+      {created.length > 0 && (
         <div className="rounded-lg border border-[var(--ok)] bg-[var(--ok-soft-bg)] px-3 py-2 text-sm text-[var(--ok)]">
-          Registered <span className="font-mono font-semibold">{created}</span> — now
-          pending the admin arrival check.
+          Registered{" "}
+          {created.map((c, i) => (
+            <span key={c}>
+              {i > 0 && ", "}
+              <span className="font-mono font-semibold">{c}</span>
+            </span>
+          ))}{" "}
+          — each now pending its own admin arrival check.
         </div>
       )}
 
@@ -695,7 +771,7 @@ export default function InwardForm({
 
         <label className="flex flex-col gap-1">
           <span className={label}>Quantity ({isPcs ? "pcs" : "kg"})</span>
-          <KgInput key={qtyKey} className={field} value={quantityKg} onChange={setQuantityKg} required allowPcs onPcsChange={setIsPcs} initialUnit={qtyUnit} />
+          <KgInput key={qtyKey} className={field} value={quantityKg} onChange={setQuantityKg} required={staged.length === 0} allowPcs onPcsChange={setIsPcs} initialUnit={qtyUnit} />
         </label>
 
         <label className="flex flex-col gap-1">
@@ -840,16 +916,65 @@ export default function InwardForm({
         </span>
       </label>
 
-      {!flavourCode || !vendorCode ? (
-        <p className="text-xs text-[var(--text-muted)]">Pick a flavour and vendor to register this lot.</p>
+      {staged.length > 0 && (
+        <div className="rounded-lg border border-[var(--panel-border)] p-2.5">
+          <p className="mb-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+            Items on this inward ({staged.length})
+          </p>
+          <ul className="space-y-1">
+            {staged.map((it, i) => (
+              <li key={i} className="flex items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 truncate">
+                  {it.flavourCode} · {it.productName}
+                </span>
+                <span className="flex shrink-0 items-center gap-1.5 text-[var(--text-muted)]">
+                  {it.quantity} {it.uom}
+                  <button
+                    type="button"
+                    onClick={() => setStaged((cur) => cur.filter((_, j) => j !== i))}
+                    aria-label={`Remove ${it.productName}`}
+                    className="btn btn-ghost px-1 py-1"
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!vendorCode ? (
+        <p className="text-xs text-[var(--text-muted)]">Pick a vendor to register this inward.</p>
       ) : null}
 
       <button
+        type="button"
+        onClick={addAnotherItem}
+        disabled={busy || !vendorCode || !flavourCode || !(Number(quantityKg) > 0)}
+        className="btn btn-ghost w-full gap-1.5 px-4 py-2 text-sm"
+      >
+        <Plus size={14} />
+        Add another item from this inward
+      </button>
+
+      <button
         type="submit"
-        disabled={busy || noMasters || !flavourCode || !vendorCode || invoiceUploading || labelPhotoUploading}
+        disabled={
+          busy ||
+          noMasters ||
+          !vendorCode ||
+          (staged.length === 0 && !currentItem()) ||
+          invoiceUploading ||
+          labelPhotoUploading
+        }
         className="btn btn-primary w-full px-4 py-2.5"
       >
-        {busy ? "Registering…" : "Register bulk lot"}
+        {busy
+          ? "Registering…"
+          : staged.length + (currentItem() ? 1 : 0) > 1
+            ? `Register ${staged.length + (currentItem() ? 1 : 0)} lots`
+            : "Register bulk lot"}
       </button>
     </form>
   );
