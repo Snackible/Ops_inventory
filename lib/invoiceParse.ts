@@ -56,7 +56,29 @@ function parseDate(text: string): string | null {
   return null;
 }
 
-const QTY = /(\d+(?:[.,]\d+)?)\s*(kgs?|kilograms?|gms?|grams?|g|pcs?|nos|units?|pieces?|boxes|box)\b/i;
+// Counts may be grouped ("2,600" or Indian "2,23,114") and carry unit words
+// like Pkt/Nos; weights are kg/g. A "55g" inside the description is a pack
+// size, not the quantity — see pickQty.
+const QTY = /(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(kgs?|kilograms?|gms?|grms?|grams?|g|pcs?|pkts?|packets?|nos|units?|pieces?|boxes|box|bags?)\b/i;
+
+const toNumber = (raw: string) =>
+  /^\d{1,3}(,\d{2,3})+(\.\d+)?$/.test(raw) ? Number(raw.replace(/,/g, "")) : Number(raw.replace(",", "."));
+
+function pickQty(row: string, next?: string): { quantity: number; unit: "kg" | "g" | "pcs" } | null {
+  const all = [...row.matchAll(new RegExp(QTY.source, "gi"))];
+  if (all.length === 0 && next) {
+    const m = next.match(QTY);
+    return m ? { quantity: toNumber(m[1]), unit: unitOf(m[2]) } : null;
+  }
+  // Counted units win (the quantity column), then kg; a bare "g" is usually
+  // the pack size in the product name so it is the last resort.
+  const rank = (m: RegExpMatchArray) => {
+    const u = unitOf(m[2]);
+    return u === "pcs" ? 0 : u === "kg" ? 1 : 2;
+  };
+  const best = [...all].sort((a, b) => rank(a) - rank(b) || (a.index ?? 0) - (b.index ?? 0))[0];
+  return best ? { quantity: toNumber(best[1]), unit: unitOf(best[2]) } : null;
+}
 
 function unitOf(u: string): "kg" | "g" | "pcs" {
   const x = u.toLowerCase();
@@ -82,9 +104,15 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
 
   // The number must contain a digit (so "Tax Invoice" isn't mistaken for it) and
   // stay on the same row as its label.
-  const invoiceNo =
-    text.match(/\b(?:invoice|inv|challan|dc|bill)[^\S\n]*(?:no|number|num|#)?[^\S\n]*\.?[^\S\n]*[:\-#]?[^\S\n]*([A-Z0-9/\-]*\d[A-Z0-9/\-]*)/i)?.[1] ??
-    null;
+  // A printed invoice number has a digit; the label ("Invoice No.") often sits on
+  // one row with the number on the next, so look on both.
+  const NUM = /\b[A-Z0-9]*\d[A-Z0-9]*(?:[/\-][A-Z0-9]+)+\b|\b[A-Z]{0,4}\d{3,}[A-Z0-9]*\b/i;
+  let invoiceNo: string | null = null;
+  const labelAt = rows.findIndex((r) => /\b(?:invoice|challan|bill)\s*(?:no|number|#)/i.test(r) || /\binv(?:oice)?\s*[:#]/i.test(r));
+  if (labelAt >= 0) {
+    const after = rows[labelAt].replace(/^.*?(?:invoice|challan|bill)\s*(?:no|number|#)?\.?\s*[:#]?/i, "");
+    invoiceNo = after.match(NUM)?.[0] ?? rows[labelAt + 1]?.match(NUM)?.[0] ?? null;
+  }
   const poRef =
     text.match(/\bPO[/\-][A-Z0-9][A-Z0-9/\-]*/i)?.[0] ??
     text.match(/\b(?:p\.?\s?o\.?|purchase\s*order)\s*(?:no|number|ref)?\s*\.?\s*[:\-#]?\s*([A-Z0-9][A-Z0-9/\-]{3,})/i)?.[1] ??
@@ -101,17 +129,14 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
   rows.forEach((row, i) => {
     if (!anyMatch(row, known) && !flavours.some((f) => anyMatch(f.name, [row]))) return;
     // The quantity usually sits on the same row; if not, check the row below.
-    // On a row the quantity column is last ("Ragi Chips 500 gm   12.5 kg": the
-    // 500 gm is the pack size), so take the last unit-tagged number.
-    const all = [...row.matchAll(new RegExp(QTY.source, "gi"))];
-    const q = all[all.length - 1] ?? rows[i + 1]?.match(QTY) ?? null;
+    const q = pickQty(row, rows[i + 1]);
     const key = normName(row);
     if (seen.has(key)) return;
     seen.add(key);
     lines.push({
       description: row.replace(/\s+/g, " ").trim(),
-      quantity: q ? Number(q[1].replace(",", ".")) : null,
-      unit: q ? unitOf(q[2]) : null,
+      quantity: q ? q.quantity : null,
+      unit: q ? q.unit : null,
     });
   });
 
