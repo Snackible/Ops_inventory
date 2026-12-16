@@ -4,7 +4,7 @@ import { ok, fail, route } from "@/lib/api";
 import { withIdempotency } from "@/lib/idempotency";
 
 // GET  /api/inward/batches?status=pending|accepted|held|rejected
-// POST /api/inward/batches  { flavourCode, vendorCode, productName, quantityKg,
+// POST /api/inward/batches  { flavourCode, vendorCode, productName, quantityKg, uom?: "kg"|"pcs",
 //                             arrivalDate, mfgDate?, bestBefore?, poRef?, labelPhotoUrl?, invoiceUrl? }
 export async function GET(req: Request) {
   return route(async () => {
@@ -32,6 +32,7 @@ export async function POST(req: Request) {
       vendorCode: b.vendorCode,
       productName: typeof b.productName === "string" ? b.productName : b.flavourCode,
       quantityKg,
+      uom: b.uom === "pcs" ? "pcs" : "kg",
       arrivalDate: b.arrivalDate,
       mfgDate: b.mfgDate ?? null,
       bestBefore: b.bestBefore ?? null,

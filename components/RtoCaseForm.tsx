@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "@phosphor-icons/react";
 import type { CatalogItem } from "@/lib/ratecard";
+import ComboInput, { type ComboOption } from "./ComboInput";
 
 async function post(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -59,6 +60,11 @@ export default function RtoCaseForm({
   owners: string[];
 }) {
   const router = useRouter();
+  const catalogOptions: ComboOption[] = catalog.map((c) => ({
+    value: c.id,
+    label: `${c.id} · ${c.name}`,
+    searchText: c.name,
+  }));
   const [vendor, setVendor] = useState("");
   const [invoiceNo, setInvoiceNo] = useState("");
   const [products, setProducts] = useState<ProductLineInput[]>([emptyProductLine()]);
@@ -170,12 +176,13 @@ export default function RtoCaseForm({
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1">
           <span className="field-label">Vendor / source</span>
-          <input className={field} list="rto-vendors" value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="Who shipped it" />
-          <datalist id="rto-vendors">
-            {vendors.map((v) => (
-              <option key={v} value={v} />
-            ))}
-          </datalist>
+          <ComboInput
+            className={field}
+            value={vendor}
+            onChange={setVendor}
+            placeholder="Who shipped it"
+            options={vendors.map((v) => ({ value: v }))}
+          />
         </label>
         <label className="flex flex-col gap-1">
           <span className="field-label">Invoice no.</span>
@@ -194,12 +201,12 @@ export default function RtoCaseForm({
         {products.map((p, i) => (
           <div key={i} className="space-y-2 rounded-[8px] border border-[var(--panel-border)] p-2.5">
             <div className="grid grid-cols-2 gap-2.5">
-              <input
+              <ComboInput
                 className={field}
-                list="rto-case-catalog"
-                placeholder="SKU"
+                placeholder="SKU or product name"
                 value={p.sku}
-                onChange={(e) => updateProduct(i, "sku", e.target.value)}
+                onChange={(v) => updateProduct(i, "sku", v)}
+                options={catalogOptions}
               />
               <input
                 className={field}
@@ -252,13 +259,6 @@ export default function RtoCaseForm({
             )}
           </div>
         ))}
-        <datalist id="rto-case-catalog">
-          {catalog.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </datalist>
         <p className="text-xs text-[var(--text-muted)]">
           Optional — leave blank and add product lines later from the case page. Manufacturing/expiry dates
           aren&apos;t needed yet — only once a line is marked Reuse.
@@ -282,18 +282,13 @@ export default function RtoCaseForm({
 
       <label className="flex flex-col gap-1">
         <span className="field-label">Reason</span>
-        <input
+        <ComboInput
           className={field}
-          list="rto-reasons"
           value={reason}
-          onChange={(e) => setReason(e.target.value)}
+          onChange={setReason}
           placeholder="e.g. Delivery slot missed, transit damage…"
+          options={COMMON_REASONS.map((r) => ({ value: r }))}
         />
-        <datalist id="rto-reasons">
-          {COMMON_REASONS.map((r) => (
-            <option key={r} value={r} />
-          ))}
-        </datalist>
       </label>
 
       <div className="grid grid-cols-3 gap-3">
@@ -307,12 +302,13 @@ export default function RtoCaseForm({
         </label>
         <label className="flex flex-col gap-1">
           <span className="field-label">Owner</span>
-          <input className={field} list="rto-owners" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Who's handling this case" />
-          <datalist id="rto-owners">
-            {owners.map((o) => (
-              <option key={o} value={o} />
-            ))}
-          </datalist>
+          <ComboInput
+            className={field}
+            value={owner}
+            onChange={setOwner}
+            placeholder="Who's handling this case"
+            options={owners.map((o) => ({ value: o }))}
+          />
         </label>
       </div>
 

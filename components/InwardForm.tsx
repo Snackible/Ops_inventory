@@ -85,6 +85,9 @@ export default function InwardForm({
   const [addBusy, setAddBusy] = useState(false);
 
   const [quantityKg, setQuantityKg] = useState("");
+  // "pcs" for pre-packed stock that's counted rather than weighed; the number in
+  // quantityKg is then the piece count.
+  const [isPcs, setIsPcs] = useState(false);
   const [mfgDate, setMfgDate] = useState("");
   const [arrivalDate, setArrivalDate] = useState(today());
   const [bestBefore, setBestBefore] = useState("");
@@ -156,9 +159,15 @@ export default function InwardForm({
     setFlavourCode(value);
     setVendorExpanded(false); // a new flavour re-restricts the vendor list
     const newFlavour = flavourList.find((f) => f.code === value);
-    if (vendor && newFlavour) {
+    if (newFlavour) {
       const matched = vendorList.filter((v) => anyMatch(newFlavour.name, v.products));
-      if (matched.length > 0 && !matched.some((v) => v.code === vendor.code)) {
+      if (matched.length === 1 && matched[0].code !== vendorCode) {
+        // Only one vendor supplies this flavour, so there's nothing to choose —
+        // select it (replacing a stale pick, if any).
+        setVendorCode(matched[0].code);
+        setPoSelection("");
+        setPoRef("");
+      } else if (vendor && matched.length > 0 && !matched.some((v) => v.code === vendor.code)) {
         // The vendor already picked doesn't supply this flavour — clear it
         // instead of leaving it stuck outside the now-restricted list.
         setVendorCode("");
@@ -327,6 +336,7 @@ export default function InwardForm({
         vendorCode,
         productName: flavour?.name ?? flavourCode,
         quantityKg: Number(quantityKg),
+        uom: isPcs ? "pcs" : "kg",
         arrivalDate,
         mfgDate: mfgDate || null,
         bestBefore: bestBefore || null,
@@ -512,8 +522,8 @@ export default function InwardForm({
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className={label}>Quantity (kg)</span>
-          <KgInput className={field} value={quantityKg} onChange={setQuantityKg} required />
+          <span className={label}>Quantity ({isPcs ? "pcs" : "kg"})</span>
+          <KgInput className={field} value={quantityKg} onChange={setQuantityKg} required allowPcs onPcsChange={setIsPcs} />
         </label>
 
         <label className="flex flex-col gap-1">

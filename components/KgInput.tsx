@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-type Unit = "kg" | "g";
+type Unit = "kg" | "g" | "pcs";
 
 function round(n: number): number {
   return Math.round(n * 1e6) / 1e6;
@@ -13,6 +13,7 @@ function kgToDisplay(kgStr: string, unit: Unit): string {
   if (kgStr === "") return "";
   const n = Number(kgStr);
   if (!Number.isFinite(n)) return kgStr;
+  if (unit === "pcs") return kgStr;
   return String(round(unit === "g" ? n * 1000 : n));
 }
 
@@ -21,6 +22,7 @@ function displayToKg(raw: string, unit: Unit): string {
   if (raw === "") return "";
   const n = Number(raw);
   if (!Number.isFinite(n)) return raw;
+  if (unit === "pcs") return raw;
   return String(round(unit === "g" ? n / 1000 : n));
 }
 
@@ -40,6 +42,8 @@ export default function KgInput({
   required,
   disabled,
   id,
+  allowPcs,
+  onPcsChange,
 }: {
   /** The quantity in kg, as a string — same shape the rest of the form state uses. */
   value: string;
@@ -53,6 +57,11 @@ export default function KgInput({
   required?: boolean;
   disabled?: boolean;
   id?: string;
+  /** Adds a "pcs" option for stock that's counted, not weighed. In pcs mode the
+   *  value is the piece count itself (not kg) — the parent hears about it via
+   *  `onPcsChange` and must store the unit alongside. */
+  allowPcs?: boolean;
+  onPcsChange?: (isPcs: boolean) => void;
 }) {
   const [unit, setUnit] = useState<Unit>("kg");
   const [raw, setRaw] = useState(() => kgToDisplay(value, unit));
@@ -77,6 +86,15 @@ export default function KgInput({
 
   function toggleUnit(next: Unit) {
     if (next === unit) return;
+    if (next === "pcs" || unit === "pcs") {
+      // Pieces aren't a weight: keep the typed number, just change what it means.
+      setUnit(next);
+      const emitted = displayToKg(raw, next);
+      lastEmitted.current = emitted;
+      onChange(emitted);
+      onPcsChange?.(next === "pcs");
+      return;
+    }
     setUnit(next);
     setRaw(kgToDisplay(value, next));
   }
@@ -88,9 +106,9 @@ export default function KgInput({
         type="number"
         min={min}
         max={max !== undefined ? kgToDisplay(String(max), unit) : undefined}
-        step="any"
-        inputMode="decimal"
-        className={`${className} pr-11`}
+        step={unit === "pcs" ? "1" : "any"}
+        inputMode={unit === "pcs" ? "numeric" : "decimal"}
+        className={`${className} ${allowPcs ? "pr-[4.5rem]" : "pr-11"}`}
         placeholder={placeholder}
         required={required}
         disabled={disabled}
@@ -118,6 +136,18 @@ export default function KgInput({
         >
           g
         </button>
+        {allowPcs && (
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={() => toggleUnit("pcs")}
+            className={`px-1.5 py-0.5 transition-colors ${
+              unit === "pcs" ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--input-bg)] text-[var(--text-muted)]"
+            }`}
+          >
+            pcs
+          </button>
+        )}
       </div>
     </div>
   );

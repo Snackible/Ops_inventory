@@ -94,7 +94,7 @@ export default function PendingBatches({ batches }: { batches: Batch[] }) {
               </span>
             </span>
             <span className="text-xs text-[var(--text-muted)]">
-              {Number(b.quantity_kg)} kg · arrived {b.arrival_date}
+              {Number(b.quantity_kg)} {b.uom === "pcs" ? "pcs" : "kg"} · arrived {b.arrival_date}
             </span>
           </div>
           <div className="mt-1 text-sm">{b.product_name}</div>

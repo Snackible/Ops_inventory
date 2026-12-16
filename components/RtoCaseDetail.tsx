@@ -8,9 +8,14 @@ import type { RtoCaseDetail as RtoCaseDetailData, RtoStatus } from "@/lib/rto";
 import type { CatalogItem } from "@/lib/ratecard";
 import { postJson as post, patchJson as patch, QueuedError } from "@/pwa/offline/mutate";
 import QueuedNote from "@/pwa/components/QueuedNote";
+import ComboInput, { type ComboOption } from "./ComboInput";
 
 function money(n: number): string {
   return `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+}
+
+function catalogOptions(catalog: CatalogItem[]): ComboOption[] {
+  return catalog.map((c) => ({ value: c.id, label: `${c.id} · ${c.name}`, searchText: c.name }));
 }
 
 function catalogName(catalog: CatalogItem[], sku: string): string | undefined {
@@ -278,15 +283,8 @@ function ProductLinesSection({
           <QueuedNote show={queued} />
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <div className="grid grid-cols-2 gap-2.5">
-            <input className={field} list="rto-batch-catalog" placeholder="SKU" value={sku} onChange={(e) => setSku(e.target.value)} required />
+            <ComboInput className={field} placeholder="SKU or product name" value={sku} onChange={setSku} options={catalogOptions(catalog)} required />
             <input className={field} placeholder="Batch no." value={batchNo} onChange={(e) => setBatchNo(e.target.value)} required />
-            <datalist id="rto-batch-catalog">
-              {catalog.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </datalist>
           </div>
           {sku && (
             <p className="-mt-1.5 text-xs text-[var(--text-muted)]">
@@ -570,20 +568,24 @@ function PackagingSection({
           {error && <p className="text-xs text-[var(--danger)]">{error}</p>}
           <input className={field} placeholder="Item (e.g. shipper carton)" value={item} onChange={(e) => setItem(e.target.value)} required />
           <div className="grid grid-cols-2 gap-2.5">
-            <input className={field} list="rto-packaging-skus" placeholder="SKU received (optional)" value={sku} onChange={(e) => setSku(e.target.value)} />
-            <input className={field} list="rto-packaging-batches" placeholder="Batch no. (optional)" value={batchNo} onChange={(e) => setBatchNo(e.target.value)} />
-            <datalist id="rto-packaging-skus">
-              {Array.from(new Set([...skus, ...catalog.map((c) => c.id)])).map((s) => (
-                <option key={s} value={s}>
-                  {catalogName(catalog, s)}
-                </option>
-              ))}
-            </datalist>
-            <datalist id="rto-packaging-batches">
-              {batchNos.map((b) => (
-                <option key={b} value={b} />
-              ))}
-            </datalist>
+            <ComboInput
+              className={field}
+              placeholder="SKU received (optional)"
+              value={sku}
+              onChange={setSku}
+              options={Array.from(new Set([...skus, ...catalog.map((c) => c.id)])).map((s) => ({
+                value: s,
+                label: catalogName(catalog, s) ? `${s} · ${catalogName(catalog, s)}` : s,
+                searchText: catalogName(catalog, s),
+              }))}
+            />
+            <ComboInput
+              className={field}
+              placeholder="Batch no. (optional)"
+              value={batchNo}
+              onChange={setBatchNo}
+              options={batchNos.map((b) => ({ value: b }))}
+            />
           </div>
           {sku && (
             <p className="-mt-1.5 text-xs text-[var(--text-muted)]">

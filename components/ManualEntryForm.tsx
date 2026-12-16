@@ -7,6 +7,7 @@ import type { FlavourCode } from "@/lib/flavourCodes";
 import KgInput from "./KgInput";
 import { postJson, QueuedError } from "@/pwa/offline/mutate";
 import QueuedNote from "@/pwa/components/QueuedNote";
+import ComboInput from "./ComboInput";
 
 const field = "field";
 
@@ -148,39 +149,26 @@ export default function ManualEntryForm({ catalog, flavours }: { catalog: Catalo
               {l.kind === "packed" ? (
                 <label className="flex flex-col gap-1">
                   <span className="field-label">SKU</span>
-                  <input
+                  <ComboInput
                     className={field}
-                    list="manual-entry-catalog"
                     value={l.sku}
-                    onChange={(e) => updateLine(i, { sku: e.target.value })}
+                    onChange={(v) => updateLine(i, { sku: v })}
+                    options={catalog.map((c) => ({ value: c.id, label: `${c.id} · ${c.name}`, searchText: c.name }))}
                     required
                   />
-                  <datalist id="manual-entry-catalog">
-                    {catalog.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </datalist>
                 </label>
               ) : (
                 <>
                   <label className="flex flex-col gap-1">
                     <span className="field-label">Flavour code</span>
-                    <input
+                    <ComboInput
                       className={field}
-                      list="manual-entry-flavours"
                       value={l.flavourCode}
-                      onChange={(e) => updateLine(i, { flavourCode: e.target.value.toUpperCase() })}
+                      upper
+                      onChange={(v) => updateLine(i, { flavourCode: v })}
+                      options={flavours.map((f) => ({ value: f.code, label: `${f.code} · ${f.name}`, searchText: f.name }))}
                       required
                     />
-                    <datalist id="manual-entry-flavours">
-                      {flavours.map((f) => (
-                        <option key={f.code} value={f.code}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </datalist>
                   </label>
                   <label className="flex flex-col gap-1">
                     <span className="field-label">Product name</span>

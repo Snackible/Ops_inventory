@@ -226,7 +226,7 @@ export async function getAnalytics(from: string, to: string): Promise<AnalyticsS
 
   const [registeredRows, decidedRows, packingRows, hamperRows, qcRows, dispatchRows, rto] = await Promise.all([
     sql`
-      select count(*)::int as n, coalesce(sum(quantity_kg), 0)::float8 as kg
+      select count(*)::int as n, coalesce(sum(quantity_kg) filter (where uom = 'kg'), 0)::float8 as kg
       from batches
       where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
     `,
@@ -317,7 +317,7 @@ export async function getDailySeries(from: string, to: string): Promise<DailySer
   const [inward, packing] = await Promise.all([
     sql`
       select to_char(created_at::date, 'YYYY-MM-DD') as day,
-             coalesce(sum(quantity_kg), 0)::float8 as kg
+             coalesce(sum(quantity_kg) filter (where uom = 'kg'), 0)::float8 as kg
       from batches
       where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
       group by day
@@ -380,7 +380,7 @@ export async function getAnalyticsByItem(from: string, to: string): Promise<Item
   const [inward, packing] = await Promise.all([
     sql`
       select flavour_code, max(product_name) as product_name,
-             count(*)::int as lots, coalesce(sum(quantity_kg), 0)::float8 as kg,
+             count(*)::int as lots, coalesce(sum(quantity_kg) filter (where uom = 'kg'), 0)::float8 as kg,
              coalesce(sum(case when status = 'accepted' then 1 else 0 end), 0)::int as accepted
       from batches
       where created_at >= ${from}::timestamptz and created_at <= ${toTs}::timestamptz
@@ -417,7 +417,7 @@ export async function getAnalyticsByVendor(from: string, to: string): Promise<Ve
   const toTs = `${to}T23:59:59.999`;
   const rows = (await sql`
     select vendor_code,
-           count(*)::int as lots, coalesce(sum(quantity_kg), 0)::float8 as kg,
+           count(*)::int as lots, coalesce(sum(quantity_kg) filter (where uom = 'kg'), 0)::float8 as kg,
            coalesce(sum(case when status = 'accepted' then 1 else 0 end), 0)::int as accepted,
            coalesce(sum(case when status = 'held' then 1 else 0 end), 0)::int as held,
            coalesce(sum(case when status = 'rejected' then 1 else 0 end), 0)::int as rejected

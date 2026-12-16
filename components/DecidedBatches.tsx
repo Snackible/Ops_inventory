@@ -71,7 +71,7 @@ export default function DecidedBatches({ batches }: { batches: Batch[] }) {
               </span>
             </span>
             <span className="text-xs text-[var(--text-muted)]">
-              {Number(b.quantity_kg)} kg · decided {b.decided_at?.slice(0, 10) ?? "—"}
+              {Number(b.quantity_kg)} {b.uom === "pcs" ? "pcs" : "kg"} · decided {b.decided_at?.slice(0, 10) ?? "—"}
               {b.decided_by && ` by ${b.decided_by}`}
             </span>
           </div>

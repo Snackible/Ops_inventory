@@ -17,6 +17,8 @@ export interface Batch {
   product_name: string;
   vendor_code: string;
   quantity_kg: string; // numeric comes back as a string from the driver
+  /** 'pcs' lots store the piece count in quantity_kg and skip the kg ledger. */
+  uom: "kg" | "pcs";
   mfg_date: string | null;
   arrival_date: string;
   best_before: string | null;
@@ -37,7 +39,7 @@ export async function listBatches(status?: BatchStatus, limit = 100): Promise<Ba
   const lim = Math.min(Math.max(limit, 1), 500);
   return (await sql`
     select id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      quantity_kg, uom, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
       best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
@@ -52,7 +54,7 @@ export async function getBatch(batchCode: string): Promise<Batch | null> {
   const sql = getDb();
   const rows = (await sql`
     select id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      quantity_kg, uom, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
       best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
@@ -68,6 +70,7 @@ export async function registerBatch(input: {
   vendorCode: string;
   productName: string;
   quantityKg: number;
+  uom?: "kg" | "pcs";
   arrivalDate: string;
   mfgDate?: string | null;
   bestBefore?: string | null;
@@ -85,16 +88,16 @@ export async function registerBatch(input: {
 
   const rows = (await sql`
     insert into batches (
-      batch_code, seq, flavour_code, product_name, vendor_code, quantity_kg,
+      batch_code, seq, flavour_code, product_name, vendor_code, quantity_kg, uom,
       mfg_date, arrival_date, best_before, po_ref, label_photo_url, invoice_url, registered_by
     ) values (
       ${batchCode}, ${seq}, ${input.flavourCode.toUpperCase()}, ${input.productName},
-      ${input.vendorCode}, ${input.quantityKg}, ${input.mfgDate ?? null},
+      ${input.vendorCode}, ${input.quantityKg}, ${input.uom ?? "kg"}, ${input.mfgDate ?? null},
       ${input.arrivalDate}, ${input.bestBefore ?? null}, ${input.poRef ?? null},
       ${input.labelPhotoUrl ?? null}, ${input.invoiceUrl ?? null}, ${input.registeredBy ?? null}
     )
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      quantity_kg, uom, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
       best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
@@ -150,14 +153,14 @@ export async function decideBatch(input: {
         decision_photo_url = ${photoUrl}
     where batch_code = ${input.batchCode}
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      quantity_kg, uom, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
       best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
   `) as Batch[];
   const updated = rows[0];
 
-  if (status === "accepted") {
+  if (status === "accepted" && updated.uom === "kg") {
     // Add the inward kg exactly once, even if accept is clicked twice.
     const existing = (await sql`
       select 1 from batch_stock
@@ -211,7 +214,7 @@ export async function addBatchDecisionPhoto(input: {
     update batches set decision_photo_url = ${input.photoUrl}
     where batch_code = ${input.batchCode}
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      quantity_kg, uom, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
       best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
@@ -304,7 +307,7 @@ export async function updateBatch(input: {
 
   const sql = getDb();
 
-  if (e.quantityKg !== undefined && current.status === "accepted") {
+  if (e.quantityKg !== undefined && current.status === "accepted" && current.uom === "kg") {
     const delta = e.quantityKg - Number(current.quantity_kg);
     if (delta !== 0) {
       const remaining = await getBatchRemaining(input.batchCode);
@@ -336,7 +339,7 @@ export async function updateBatch(input: {
         po_ref = ${next.poRef}, quantity_kg = ${next.quantityKg}
     where batch_code = ${input.batchCode}
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
-      quantity_kg, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
+      quantity_kg, uom, mfg_date::text as mfg_date, arrival_date::text as arrival_date,
       best_before::text as best_before, po_ref, label_photo_url, invoice_url, decision_photo_url,
       status, registered_by, decided_by, decided_at::text as decided_at,
       decision_note, created_at::text as created_at
