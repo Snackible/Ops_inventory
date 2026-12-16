@@ -1,5 +1,6 @@
 "use client";
 
+import { uploadPhotoFile } from "@/lib/uploadPhoto";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Batch } from "@/lib/batches";
@@ -36,12 +37,7 @@ export default function DecidedBatches({ batches }: { batches: Batch[] }) {
     setUploading(code);
     setError(null);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/photos", { method: "POST", body: form });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.ok === false) throw new Error(json.error ?? `Upload failed (${res.status})`);
-      await patch(code, { photoUrl: json.data.photo.url });
+      await patch(code, { photoUrl: await uploadPhotoFile(file) });
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't upload the photo");

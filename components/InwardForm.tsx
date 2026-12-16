@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, UploadSimple, X } from "@phosphor-icons/react";
 import { normName, parseInvoiceText, type ScannedInvoice } from "@/lib/invoiceParse";
+import { shrinkImage, uploadPhotoFile } from "@/lib/uploadPhoto";
 import { readDocumentRows } from "@/lib/ocr/readDocument";
 import { anyMatch } from "@/lib/textMatch";
 import { poCardOptions, vendorDigits, type POCard } from "@/lib/poCardMatch";
@@ -52,25 +53,6 @@ async function post(url: string, body: unknown) {
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
-
-// Phone photos are 3-8 MB; the scanner only needs legible text, so shrink them
-// before upload (also keeps well under the API's size limits).
-async function shrinkImage(file: File): Promise<File> {
-  if (!file.type.startsWith("image/")) return file;
-  try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * scale);
-    canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.82));
-    if (!blob) return file;
-    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
-  } catch {
-    return file;
-  }
-}
 
 const OTHER_PO = "__other__";
 const SHOW_ALL = "__show_all__";
@@ -310,12 +292,7 @@ export default function InwardForm({
     setInvoiceUploading(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/photos", { method: "POST", body: form });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.ok === false) throw new Error(json.error ?? `Upload failed (${res.status})`);
-      setInvoiceUrl(json.data.photo.url);
+      setInvoiceUrl(await uploadPhotoFile(file));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't upload the invoice");
       setInvoiceName(null);
@@ -420,12 +397,7 @@ export default function InwardForm({
     setLabelPhotoUploading(true);
     setError(null);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/photos", { method: "POST", body: form });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.ok === false) throw new Error(json.error ?? `Upload failed (${res.status})`);
-      setLabelPhotoUrl(json.data.photo.url);
+      setLabelPhotoUrl(await uploadPhotoFile(file));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't upload the label photo");
       setLabelPhotoName(null);
