@@ -59,7 +59,7 @@ function parseDate(text: string): string | null {
 // Counts may be grouped ("2,600" or Indian "2,23,114") and carry unit words
 // like Pkt/Nos; weights are kg/g. A "55g" inside the description is a pack
 // size, not the quantity — see pickQty.
-const QTY = /(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(kgs?|kilograms?|gms?|grms?|grams?|g|pcs?|pkts?|packets?|nos|units?|pieces?|boxes|box|bags?)\b/i;
+const QTY = /(?<![\d.,])(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(kgs?|kilograms?|gms?|grms?|grams?|g|pcs?|pkts?|packets?|nos|units?|pieces?|boxes|box|bags?)\b/i;
 
 const toNumber = (raw: string) =>
   /^\d{1,3}(,\d{2,3})+(\.\d+)?$/.test(raw) ? Number(raw.replace(/,/g, "")) : Number(raw.replace(",", "."));
@@ -91,32 +91,44 @@ function unitOf(u: string): "kg" | "g" | "pcs" {
   return "pcs";
 }
 
-const wordSet = (t: string) =>
-  new Set(
-    t
-      .toLowerCase()
-      .replace(/\d+(\.\d+)?\s*(kgs?|gms?|grms?|grams?|g|ml)\b/g, " ")
-      .replace(/[^a-z\s]/g, " ")
-      .split(/\s+/)
-      .filter((w) => w.length >= 3),
-  );
+// Words that mean the same thing under different spellings (invoices are typed
+// by hand, and OCR adds its own slips). Plurals are folded by dropping a final s.
+const ALIASES: Record<string, string> = { jawar: "jowar", jwar: "jowar", juwar: "jowar", nachos: "nacho", peri: "piri" };
+const STOP = new Set(["and", "with", "for", "the", "all", "pack", "packs", "box", "nos", "pcs", "pkt", "set"]);
 
-/** The flavour a goods line most likely means: of those that plausibly match,
- *  the one sharing the most of its own words with the line (so "Ragi Peri Peri
- *  Chips" picks Peri Peri Ragi Chips, not the first ragi chips in the list). */
+const wordSet = (t: string) => {
+  const out = new Set<string>();
+  const cleaned = t
+    .toLowerCase()
+    .replace(/\d+(\.\d+)?\s*(kgs?|gms?|grms?|grams?|g|ml)\b/g, " ")
+    .replace(/[^a-z\s]/g, " ");
+  for (let w of cleaned.split(/\s+/)) {
+    if (w.length < 3 || STOP.has(w)) continue;
+    w = ALIASES[w] ?? w;
+    if (w.length > 3 && w.endsWith("s")) w = w.slice(0, -1);
+    out.add(ALIASES[w] ?? w);
+  }
+  return out;
+};
+
+/** The flavour a goods line most likely means: needs at least two words in common,
+ *  covering most of the flavour's name or most of the line; of those, the closest. */
 export function bestFlavour<T extends { name: string }>(description: string, flavours: T[]): T | undefined {
   const d = wordSet(description);
   let best: T | undefined;
   let bestScore = 0;
   for (const f of flavours) {
-    if (!anyMatch(f.name, [description])) continue;
     const fw = wordSet(f.name);
-    if (fw.size === 0) continue;
+    if (fw.size === 0 || d.size === 0) continue;
     let shared = 0;
     fw.forEach((w) => {
       if (d.has(w)) shared++;
     });
-    const score = shared / fw.size + shared / 100;
+    if (shared < 2) continue;
+    const recall = shared / fw.size;
+    const precision = shared / d.size;
+    if (recall < 0.6 && precision < 0.8) continue;
+    const score = recall + precision;
     if (score > bestScore) {
       best = f;
       bestScore = score;
@@ -159,23 +171,50 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
   const invoiceDate =
     parseDate(rows.find((r) => /date/i.test(r) && parseDate(r)) ?? "") ?? parseDate(text);
 
-  // Goods lines: rows that name something we know (a flavour, or one of the
-  // vendor's listed products) — much safer than guessing at table columns.
+  // Goods lines. A photographed table is often tilted, so one visual row can mix
+  // the description of one line with the quantity of the next. So: find the
+  // description rows (they name a known product, or carry a pack size like "55g"),
+  // find the counted quantities ("2,600 Pkt") in reading order, and when there
+  // are as many of each, pair them by order instead of trusting same-row.
   const known = [...flavours.map((f) => f.name), ...(vendor?.products ?? [])];
-  const lines: ScannedLine[] = [];
+  const PACK = /\b\d+(?:\.\d+)?\s*(?:kgs?|gms?|grms?|grams?|g|ml|ltrs?)\b/i;
+  const NOISE = /gstin|fssai|survey|contact|e-?mail|district|state name|road|buyer|account|a\/c|ifsc|bank/i;
+  const describe = (row: string) =>
+    row
+      .split(/\b\d{8}\b/)[0] // everything left of the HSN column
+      .replace(/^[^A-Za-z]*(?:[A-Za-z]\s+)?(?=[A-Za-z]{3})/, "") // serial no. ("1 ", "T ")
+      .replace(/\s+[\d,]+\.\d{2}\b.*$/, "") // trailing amount ("2,23,114.00")
+      .replace(/\b(\w+)(\s+\1\b)+/gi, "$1") // "Jawar Jawar" from a merged row
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const cands: { row: number; description: string }[] = [];
   const seen = new Set<string>();
   rows.forEach((row, i) => {
-    if (!anyMatch(row, known) && !flavours.some((f) => anyMatch(f.name, [row]))) return;
-    // The quantity usually sits on the same row; if not, check the row below.
-    const q = pickQty(row, rows[i + 1]);
-    const key = normName(row);
+    const isKnown = anyMatch(row, known) || flavours.some((f) => anyMatch(f.name, [row]));
+    const looksLikeGoods = PACK.test(row) && /[A-Za-z]{3,}\s+[A-Za-z]{3,}/.test(describe(row)) && !NOISE.test(row);
+    if (!isKnown && !looksLikeGoods) return;
+    const description = describe(row);
+    if (!description) return;
+    const key = normName(description);
     if (seen.has(key)) return;
     seen.add(key);
-    lines.push({
-      description: row.replace(/\s+/g, " ").trim(),
-      quantity: q ? q.quantity : null,
-      unit: q ? q.unit : null,
-    });
+    cands.push({ row: i, description });
+  });
+
+  // Counted quantities (whole numbers + a count unit) across the whole document.
+  const counts: { quantity: number; unit: "pcs" }[] = [];
+  rows.forEach((row) => {
+    for (const m of row.matchAll(new RegExp(QTY.source, "gi"))) {
+      if (unitOf(m[2]) === "pcs" && !/[.]/.test(m[1])) counts.push({ quantity: toNumber(m[1]), unit: "pcs" });
+    }
+  });
+  const pairByOrder = cands.length > 0 && cands.length === counts.length;
+
+  const lines: ScannedLine[] = cands.map((c, idx) => {
+    if (pairByOrder) return { description: c.description, quantity: counts[idx].quantity, unit: "pcs" as const };
+    const q = pickQty(rows[c.row], rows[c.row + 1]);
+    return { description: c.description, quantity: q ? q.quantity : null, unit: q ? q.unit : null };
   });
 
   return {

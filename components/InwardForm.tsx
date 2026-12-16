@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Plus, UploadSimple, X } from "@phosphor-icons/react";
+import { Camera, Check, Plus, UploadSimple, X } from "@phosphor-icons/react";
 import { bestFlavour, normName, parseInvoiceText, type ScannedInvoice } from "@/lib/invoiceParse";
 import { shrinkImage, uploadPhotoFile } from "@/lib/uploadPhoto";
 import { readDocumentRows } from "@/lib/ocr/readDocument";
@@ -112,6 +112,13 @@ export default function InwardForm({
   const [scanVendorMissing, setScanVendorMissing] = useState(false);
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const [doneLines, setDoneLines] = useState<number[]>([]);
+  const [skippedLines, setSkippedLines] = useState<number[]>([]);
+  // The guided walk-through after a scan: dates apply to every item on the inward
+  // unless one has its own, and the PO / dates steps can be skipped.
+  const [sharedMfg, setSharedMfg] = useState("");
+  const [sharedBest, setSharedBest] = useState("");
+  const [poSkipped, setPoSkipped] = useState(false);
+  const [datesSkipped, setDatesSkipped] = useState(false);
   const [qtyKey, setQtyKey] = useState(0); // remounts KgInput to apply a scanned unit
   const [qtyUnit, setQtyUnit] = useState<"kg" | "pcs">("kg");
   const [busy, setBusy] = useState(false);
@@ -351,6 +358,9 @@ export default function InwardForm({
     setScanError(null);
     setScan(null);
     setDoneLines([]);
+    setSkippedLines([]);
+    setPoSkipped(false);
+    setDatesSkipped(false);
     setActiveLine(null);
     try {
       const file = await shrinkImage(picked);
@@ -412,6 +422,7 @@ export default function InwardForm({
     setScan(null);
     setActiveLine(null);
     setDoneLines([]);
+    setSkippedLines([]);
     setScanVendorMissing(false);
   }
 
@@ -507,6 +518,20 @@ export default function InwardForm({
     setActiveLine(null);
   }
 
+  /** Leave this scanned line out and move on to the next one that needs attention. */
+  function skipLine() {
+    if (!scan || activeLine === null) return;
+    const done = [...doneLines, activeLine];
+    setDoneLines(done);
+    setSkippedLines((cur) => [...cur, activeLine]);
+    setFlavourCode("");
+    clearItemFields();
+    setQtyKey((k) => k + 1);
+    const next = scan.lines.findIndex((_, i) => !done.includes(i));
+    if (next !== -1) applyLine(scan, next);
+    else setActiveLine(null);
+  }
+
   function addAnotherItem() {
     const item = currentItem();
     if (!item) {
@@ -515,6 +540,7 @@ export default function InwardForm({
     }
     setError(null);
     setStaged((cur) => [...cur, item]);
+    if (item.scanLine !== null) setSkippedLines((cur) => cur.filter((n) => n !== item.scanLine));
     setFlavourCode("");
     clearItemFields();
     setQtyKey((k) => k + 1);
@@ -552,8 +578,8 @@ export default function InwardForm({
             quantityKg: item.quantity,
             uom: item.uom,
             arrivalDate,
-            mfgDate: item.mfgDate,
-            bestBefore: item.bestBefore,
+            mfgDate: item.mfgDate ?? (sharedMfg || null),
+            bestBefore: item.bestBefore ?? (sharedBest || null),
             poRef: poRefToSend,
             labelPhotoUrl: item.labelPhotoUrl,
             invoiceUrl,
@@ -581,6 +607,12 @@ export default function InwardForm({
         setPoSelection("");
         setPoRef("");
         clearInvoice();
+        // Delivery finished: reset the scan and the guided steps for the next one.
+        clearScan();
+        setSharedMfg("");
+        setSharedBest("");
+        setPoSkipped(false);
+        setDatesSkipped(false);
       }
       router.refresh();
     } catch (err) {
@@ -633,6 +665,36 @@ export default function InwardForm({
       : poSelected
         ? `${poSelected.poNumber} · ${poSelected.vendorName}${poSelected.matches ? " — matches this flavour" : ""}`
         : "";
+
+  // ---- Guided walk-through after a scan: what's still missing, one step at a time.
+  const readyCount = staged.length + (currentItem() ? 1 : 0);
+  const openLine = scan ? scan.lines.findIndex((_, i) => !doneLines.includes(i)) : -1;
+  const needsManualItem = Boolean(scan) && scan!.lines.length === 0 && readyCount === 0;
+  const hasPo = Boolean(poRefToSend);
+  type GuideStep = "vendor" | "items" | "po" | "dates" | "done";
+  const guideStep: GuideStep = !scan
+    ? "done"
+    : !vendorCode
+      ? "vendor"
+      : openLine !== -1 || needsManualItem
+        ? "items"
+        : !hasPo && !poSkipped
+          ? "po"
+          : readyCount > 0 && !(sharedMfg && sharedBest) && !datesSkipped
+            ? "dates"
+            : "done";
+  const guideOrder: GuideStep[] = ["vendor", "items", "po", "dates", "done"];
+  const guideDone = (step: GuideStep) => guideOrder.indexOf(guideStep) > guideOrder.indexOf(step);
+  const openLineData = scan && openLine !== -1 ? scan.lines[openLine] : null;
+  const allFlavourOptions: SearchableOption[] = flavourList.map((f) => ({
+    value: f.code,
+    label: `${f.code} · ${f.name}`,
+  }));
+  const allVendorOptions: SearchableOption[] = vendorList.map((v) => ({
+    value: v.code,
+    label: `${v.code} · ${v.name}`,
+  }));
+  const linesLeft = scan ? scan.lines.filter((_, i) => !doneLines.includes(i)).length : 0;
 
   return (
     <form onSubmit={submit} className="card space-y-3 p-4">
@@ -700,6 +762,191 @@ export default function InwardForm({
                 &ldquo;{scan.vendorName}&rdquo; isn&apos;t in the vendor list — pick the vendor yourself.
               </p>
             )}
+            {!scanBusy && (
+              <div
+                role="group"
+                aria-label="What's left to fill in"
+                className="space-y-2.5 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft-bg)] p-3"
+              >
+                <ol className="flex flex-wrap gap-1.5 text-[11px]">
+                  {(
+                    [
+                      ["vendor", "Vendor"],
+                      ["items", "Items"],
+                      ["po", "PO"],
+                      ["dates", "Dates"],
+                    ] as [GuideStep, string][]
+                  ).map(([key, name]) => (
+                    <li
+                      key={key}
+                      aria-current={guideStep === key ? "step" : undefined}
+                      className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${
+                        guideStep === key
+                          ? "bg-[var(--accent)] font-semibold text-white"
+                          : guideDone(key)
+                            ? "text-[var(--ok)]"
+                            : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {guideDone(key) && <Check size={11} weight="bold" />}
+                      {name}
+                    </li>
+                  ))}
+                </ol>
+
+                {guideStep === "vendor" && (
+                  <div className="space-y-1.5">
+                    <p className="font-semibold text-[var(--text-primary)]">Who is this delivery from?</p>
+                    <p className="text-[var(--text-muted)]">
+                      {scan.vendorName
+                        ? `Couldn't match "${scan.vendorName}" to a vendor.`
+                        : "No vendor name could be read from the photo."}{" "}
+                      Pick the vendor to continue.
+                    </p>
+                    <SearchableSelect
+                      value={vendorCode}
+                      options={allVendorOptions}
+                      placeholder="Search vendor…"
+                      onSelect={onVendorSelect}
+                    />
+                  </div>
+                )}
+
+                {guideStep === "items" && (
+                  <div className="space-y-1.5">
+                    <p className="font-semibold text-[var(--text-primary)]">
+                      {openLineData
+                        ? `Item ${openLine + 1} of ${scan.lines.length}: ${openLineData.description}`
+                        : "Add the items on this delivery"}
+                    </p>
+                    <p className="text-[var(--text-muted)]">
+                      {openLineData && !bestFlavour(openLineData.description, flavourList)
+                        ? "This one isn't in your flavour list yet — pick the closest flavour, or add a new one in the form below."
+                        : "Check the flavour and quantity, then add it."}
+                    </p>
+                    <SearchableSelect
+                      value={flavourCode}
+                      options={allFlavourOptions}
+                      placeholder="Search flavour…"
+                      onSelect={(v) => setFlavourCode(v)}
+                    />
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        inputMode="decimal"
+                        aria-label={`Quantity in ${isPcs ? "pcs" : "kg"}`}
+                        placeholder="Quantity"
+                        value={quantityKg}
+                        onChange={(e) => setQuantityKg(e.target.value)}
+                        className="field w-32"
+                      />
+                      <span className="text-[var(--text-muted)]">{isPcs ? "pcs" : "kg"}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={addAnotherItem}
+                        disabled={!flavourCode || !(Number(quantityKg) > 0)}
+                        className="btn btn-primary gap-1.5 px-3 py-1.5 text-xs"
+                      >
+                        <Plus size={13} />
+                        Add this item
+                        {linesLeft > 1 ? ` · ${linesLeft - 1} more after` : ""}
+                      </button>
+                      {openLineData && (
+                        <button type="button" onClick={skipLine} className="btn btn-ghost px-3 py-1.5 text-xs">
+                          Skip this line
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {guideStep === "po" && (
+                  <div className="space-y-1.5">
+                    <p className="font-semibold text-[var(--text-primary)]">Which PO is this against?</p>
+                    <p className="text-[var(--text-muted)]">No PO number was found on the document.</p>
+                    {poCardsConfigured ? (
+                      <SearchableSelect
+                        value={poSelection}
+                        options={poSearchOptions}
+                        extra={poExtra}
+                        placeholder="Search PO number, vendor or item…"
+                        onSelect={onPoSelect}
+                      />
+                    ) : (
+                      <input
+                        className={field}
+                        placeholder="PO/07/Nov/26-27"
+                        value={poRef}
+                        onChange={(e) => setPoRef(e.target.value)}
+                      />
+                    )}
+                    {poCardsConfigured && poSelection === OTHER_PO && (
+                      <input
+                        className={field}
+                        placeholder="PO/07/Nov/26-27"
+                        value={poRef}
+                        onChange={(e) => setPoRef(e.target.value)}
+                      />
+                    )}
+                    <button type="button" onClick={() => setPoSkipped(true)} className="btn btn-ghost px-3 py-1.5 text-xs">
+                      {hasPo ? "Continue" : "No PO for this one"}
+                    </button>
+                  </div>
+                )}
+
+                {guideStep === "dates" && (
+                  <div className="space-y-1.5">
+                    <p className="font-semibold text-[var(--text-primary)]">When was it made?</p>
+                    <p className="text-[var(--text-muted)]">
+                      Dates aren&apos;t on the invoice. Fill them in once — they apply to all {readyCount} item
+                      {readyCount === 1 ? "" : "s"}.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex flex-col gap-1">
+                        <span className={label}>Manufacture date</span>
+                        <input
+                          className={field}
+                          type="date"
+                          value={sharedMfg}
+                          onChange={(e) => setSharedMfg(e.target.value)}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className={label}>Vendor best-before</span>
+                        <input
+                          className={field}
+                          type="date"
+                          value={sharedBest}
+                          onChange={(e) => setSharedBest(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <button type="button" onClick={() => setDatesSkipped(true)} className="btn btn-ghost px-3 py-1.5 text-xs">
+                      {sharedMfg || sharedBest ? "Continue" : "Skip dates for now"}
+                    </button>
+                  </div>
+                )}
+
+                {guideStep === "done" && (
+                  <div className="space-y-1">
+                    <p className="flex items-center gap-1.5 font-semibold text-[var(--ok)]">
+                      <Check size={13} weight="bold" />
+                      {readyCount > 0
+                        ? `${readyCount} item${readyCount === 1 ? "" : "s"} ready`
+                        : "Nothing left to fill in"}
+                    </p>
+                    <p className="text-[var(--text-muted)]">
+                      Look over the list below, attach label photos if you have them, then register. Each item
+                      gets its own batch for the arrival check.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
             {scan.lines.length === 0 ? (
               <p className="text-[var(--text-muted)]">No item lines were found — fill the lot in by hand.</p>
             ) : (
@@ -719,7 +966,7 @@ export default function InwardForm({
                       >
                         <span className="min-w-0 truncate">{l.description}</span>
                         <span className="shrink-0 text-[var(--text-muted)]">
-                          {isDone ? "registered" : l.quantity !== null ? `${l.quantity} ${l.unit ?? ""}` : "qty ?"}
+                          {skippedLines.includes(i) ? "skipped" : isDone ? "added" : l.quantity !== null ? `${l.quantity} ${l.unit ?? ""}` : "qty ?"}
                         </span>
                       </button>
                     </li>
