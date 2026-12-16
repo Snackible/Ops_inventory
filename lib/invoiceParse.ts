@@ -13,6 +13,8 @@ export interface ScannedLine {
 
 export interface ScannedInvoice {
   vendorName: string | null;
+  /** When the vendor isn't in the list: the company name printed on the header, to offer as a new vendor. */
+  vendorGuess: string | null;
   invoiceNo: string | null;
   poRef: string | null;
   /** YYYY-MM-DD */
@@ -181,6 +183,21 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
     }
   }
 
+  // Not in the list: the first company-looking name in the header that isn't us.
+  let vendorGuess: string | null = null;
+  if (!vendor) {
+    const COMPANY =
+      /^(?:[A-Za-z][\w&.'\u2019-]*\s+){0,5}?(?:traders|enterprises?|industries|foods?|snacks?|bakery|foods?\s+products|limited|ltd\.?|pvt\.?(?:\s+ltd\.?)?|private\s+limited|company|co\.?|agency|agencies|mills|stores?|distributors?|suppliers?)\b\.?/i;
+    for (const row of rows.slice(0, 15)) {
+      if (/lightsaber|light\s*saber|snackible|buyer|consignee|bill to|ship to|gstin|fssai|tax invoice|e-?mail|@/i.test(row)) continue;
+      const m = row.trim().match(COMPANY);
+      if (m && m[0].replace(/[^A-Za-z]/g, "").length >= 6) {
+        vendorGuess = m[0].replace(/\s+/g, " ").trim();
+        break;
+      }
+    }
+  }
+
   // The number must contain a digit (so "Tax Invoice" isn't mistaken for it) and
   // stay on the same row as its label.
   // A printed invoice number has a digit; the label ("Invoice No.") often sits on
@@ -276,6 +293,7 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
 
   return {
     vendorName: vendor?.name ?? null,
+    vendorGuess,
     invoiceNo,
     poRef,
     invoiceDate,

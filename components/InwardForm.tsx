@@ -831,7 +831,7 @@ export default function InwardForm({
                     <p className="font-semibold text-[var(--text-primary)]">Here&apos;s what was read</p>
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[var(--text-secondary)]">
                       <dt className="text-[var(--text-muted)]">Vendor</dt>
-                      <dd>{scan.vendorName ?? "not found"}</dd>
+                      <dd>{scan.vendorName ?? (scan.vendorGuess ? `${scan.vendorGuess} (not in your list)` : "not found")}</dd>
                       <dt className="text-[var(--text-muted)]">Invoice no.</dt>
                       <dd>{scan.invoiceNo ?? "not found"}</dd>
                       <dt className="text-[var(--text-muted)]">Date</dt>
@@ -864,15 +864,53 @@ export default function InwardForm({
                     <p className="text-[var(--text-muted)]">
                       {scan.vendorName
                         ? `Couldn't match "${scan.vendorName}" to a vendor.`
-                        : "No vendor name could be read from the photo."}{" "}
-                      Pick the vendor to continue.
+                        : scan.vendorGuess
+                          ? `"${scan.vendorGuess}" isn't in your vendor list.`
+                          : "No vendor name could be read from the photo."}{" "}
+                      Pick one, or add it as a new vendor.
                     </p>
                     <SearchableSelect
                       value={vendorCode}
                       options={allVendorOptions}
+                      extra={poCardsConfigured ? [{ value: ADD_NEW, label: "+ Add as a new vendor…" }] : []}
                       placeholder="Search vendor…"
-                      onSelect={onVendorSelect}
+                      onSelect={(v) => {
+                        onVendorSelect(v);
+                        if (v === ADD_NEW) setNewVendorName(scan.vendorName ?? scan.vendorGuess ?? "");
+                      }}
                     />
+                    {addingVendor && (
+                      <div className="flex flex-col gap-1.5 rounded-lg border border-[var(--panel-border)] bg-[var(--app-bg-tint)] p-2.5">
+                        <input
+                          className={field}
+                          placeholder="Vendor name"
+                          value={newVendorName}
+                          onChange={(e) => setNewVendorName(e.target.value)}
+                          autoFocus
+                        />
+                        <p className="text-[11px] text-[var(--text-muted)]">
+                          Gets the next SUP code in the shared vendor sheet. Address, GST and contact can be filled
+                          in later.
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={addBusy || !newVendorName.trim()}
+                            onClick={addVendor}
+                            className="btn btn-primary flex-1 px-3 py-1.5 text-xs"
+                          >
+                            {addBusy ? "Adding…" : "Add vendor"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAddingVendor(false)}
+                            className="rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--text-muted)]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1151,7 +1189,7 @@ export default function InwardForm({
             placeholder="Search vendor…"
             onSelect={onVendorSelect}
           />
-          {addingVendor && (
+          {addingVendor && guideStep !== "vendor" && (
             <div className="mt-1 flex flex-col gap-1.5 rounded-lg border border-[var(--panel-border)] bg-[var(--app-bg-tint)] p-2.5">
               <input
                 className={field}
