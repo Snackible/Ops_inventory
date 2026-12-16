@@ -119,6 +119,9 @@ export default function InwardForm({
   const [sharedBest, setSharedBest] = useState("");
   const [poSkipped, setPoSkipped] = useState(false);
   const [datesSkipped, setDatesSkipped] = useState(false);
+  const [photosDone, setPhotosDone] = useState(false);
+  const [readChecked, setReadChecked] = useState(false);
+  const [scanPct, setScanPct] = useState(0);
   const [qtyKey, setQtyKey] = useState(0); // remounts KgInput to apply a scanned unit
   const [qtyUnit, setQtyUnit] = useState<"kg" | "pcs">("kg");
   const [busy, setBusy] = useState(false);
@@ -361,12 +364,16 @@ export default function InwardForm({
     setSkippedLines([]);
     setPoSkipped(false);
     setDatesSkipped(false);
+    setPhotosDone(false);
+    setReadChecked(false);
+    setScanPct(0);
     setActiveLine(null);
     try {
       const file = await shrinkImage(picked);
-      const rows = await readDocumentRows(file, (p) =>
-        setScanStatus(p.stage === "loading" ? "Loading reader…" : "Reading…"),
-      );
+      const rows = await readDocumentRows(file, (p) => {
+        setScanPct(Math.round(p.pct));
+        setScanStatus(p.stage === "loading" ? "Loading reader…" : "Reading…");
+      });
       if (rows.length === 0) throw new Error("Couldn't read any text from that photo — try a clearer, well-lit one.");
       const sc = parseInvoiceText(rows, vendorList, flavourList);
       setScan(sc);
@@ -613,6 +620,8 @@ export default function InwardForm({
         setSharedBest("");
         setPoSkipped(false);
         setDatesSkipped(false);
+        setPhotosDone(false);
+        setReadChecked(false);
       }
       router.refresh();
     } catch (err) {
@@ -671,10 +680,12 @@ export default function InwardForm({
   const openLine = scan ? scan.lines.findIndex((_, i) => !doneLines.includes(i)) : -1;
   const needsManualItem = Boolean(scan) && scan!.lines.length === 0 && readyCount === 0;
   const hasPo = Boolean(poRefToSend);
-  type GuideStep = "vendor" | "items" | "po" | "dates" | "done";
+  type GuideStep = "check" | "vendor" | "items" | "po" | "dates" | "photos" | "done";
   const guideStep: GuideStep = !scan
     ? "done"
-    : !vendorCode
+    : !readChecked
+      ? "check"
+      : !vendorCode
       ? "vendor"
       : openLine !== -1 || needsManualItem
         ? "items"
@@ -682,8 +693,10 @@ export default function InwardForm({
           ? "po"
           : readyCount > 0 && !(sharedMfg && sharedBest) && !datesSkipped
             ? "dates"
-            : "done";
-  const guideOrder: GuideStep[] = ["vendor", "items", "po", "dates", "done"];
+            : readyCount > 0 && !photosDone
+              ? "photos"
+              : "done";
+  const guideOrder: GuideStep[] = ["check", "vendor", "items", "po", "dates", "photos", "done"];
   const guideDone = (step: GuideStep) => guideOrder.indexOf(guideStep) > guideOrder.indexOf(step);
   const openLineData = scan && openLine !== -1 ? scan.lines[openLine] : null;
   const allFlavourOptions: SearchableOption[] = flavourList.map((f) => ({
@@ -748,6 +761,23 @@ export default function InwardForm({
             Take a photo — vendor, PO and items fill in below for you to check.
           </span>
         </div>
+        {scanBusy && (
+          <div className="mt-2.5" role="status" aria-live="polite">
+            <div className="mb-1 flex justify-between text-[11px] text-[var(--text-secondary)]">
+              <span>{scanStatus}</span>
+              <span>{scanPct}%</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--panel-border)]">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
+                style={{ width: `${scanPct}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+              Reading on this phone — a sideways photo takes a little longer.
+            </p>
+          </div>
+        )}
         {scanError && <p className="mt-2 text-xs text-[var(--danger)]">{scanError}</p>}
         {scan && (
           <div className="mt-3 space-y-2 text-xs">
@@ -771,10 +801,12 @@ export default function InwardForm({
                 <ol className="flex flex-wrap gap-1.5 text-[11px]">
                   {(
                     [
+                      ["check", "Read"],
                       ["vendor", "Vendor"],
                       ["items", "Items"],
                       ["po", "PO"],
                       ["dates", "Dates"],
+                      ["photos", "Photos"],
                     ] as [GuideStep, string][]
                   ).map(([key, name]) => (
                     <li
@@ -793,6 +825,38 @@ export default function InwardForm({
                     </li>
                   ))}
                 </ol>
+
+                {guideStep === "check" && (
+                  <div className="space-y-1.5">
+                    <p className="font-semibold text-[var(--text-primary)]">Here&apos;s what was read</p>
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[var(--text-secondary)]">
+                      <dt className="text-[var(--text-muted)]">Vendor</dt>
+                      <dd>{scan.vendorName ?? "not found"}</dd>
+                      <dt className="text-[var(--text-muted)]">Invoice no.</dt>
+                      <dd>{scan.invoiceNo ?? "not found"}</dd>
+                      <dt className="text-[var(--text-muted)]">Date</dt>
+                      <dd>{scan.invoiceDate ?? "not found"}</dd>
+                      <dt className="text-[var(--text-muted)]">Items</dt>
+                      <dd>
+                        {scan.lines.length === 0
+                          ? "none found"
+                          : `${scan.lines.length} line${scan.lines.length === 1 ? "" : "s"}, ${
+                              staged.length + (currentItem() ? 1 : 0)
+                            } matched to a flavour`}
+                      </dd>
+                    </dl>
+                    <p className="text-[var(--text-muted)]">
+                      Anything wrong or missing is fixed in the next steps.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setReadChecked(true)}
+                      className="btn btn-primary px-4 py-1.5 text-xs"
+                    >
+                      Looks right — next
+                    </button>
+                  </div>
+                )}
 
                 {guideStep === "vendor" && (
                   <div className="space-y-1.5">
@@ -931,6 +995,47 @@ export default function InwardForm({
                   </div>
                 )}
 
+                {guideStep === "photos" && (
+                  <div className="space-y-1.5">
+                    <p className="font-semibold text-[var(--text-primary)]">Invoice photo</p>
+                    <p className="text-[var(--text-muted)]">
+                      {invoiceUploading
+                        ? "Uploading the invoice photo — wait for it to finish, then continue."
+                        : invoiceUrl
+                          ? "The invoice photo is attached to every lot on this delivery."
+                          : "The invoice photo isn't attached. Try again, or continue without it."}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!invoiceUploading && !invoiceUrl && (
+                        <label htmlFor="invoice-upload" className="btn btn-ghost gap-1.5 px-3 py-1.5 text-xs">
+                          <UploadSimple size={13} />
+                          Upload invoice photo
+                        </label>
+                      )}
+                      {invoiceUploading && (
+                        <span className="flex items-center gap-1.5 text-[var(--text-secondary)]" role="status">
+                          <span className="h-3 w-3 animate-spin rounded-full border-2 border-[var(--accent)] border-t-transparent" />
+                          Uploading…
+                        </span>
+                      )}
+                      {invoiceUrl && !invoiceUploading && (
+                        <span className="flex items-center gap-1 text-[var(--ok)]">
+                          <Check size={13} weight="bold" />
+                          {invoiceName ?? "Uploaded"}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPhotosDone(true)}
+                        disabled={invoiceUploading}
+                        className="btn btn-primary ml-auto px-4 py-1.5 text-xs"
+                      >
+                        {invoiceUploading ? "Uploading…" : invoiceUrl ? "Next" : "Continue without it"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {guideStep === "done" && (
                   <div className="space-y-1">
                     <p className="flex items-center gap-1.5 font-semibold text-[var(--ok)]">
@@ -940,7 +1045,7 @@ export default function InwardForm({
                         : "Nothing left to fill in"}
                     </p>
                     <p className="text-[var(--text-muted)]">
-                      Look over the list below, attach label photos if you have them, then register. Each item
+                      Look over the list below, then register. Each item
                       gets its own batch for the arrival check.
                     </p>
                   </div>
