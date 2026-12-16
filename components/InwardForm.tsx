@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, UploadSimple, X } from "@phosphor-icons/react";
-import type { ScannedInvoice } from "@/lib/invoiceScan";
+import { normName, parseInvoiceText, type ScannedInvoice } from "@/lib/invoiceParse";
+import { readDocumentRows } from "@/lib/ocr/readDocument";
 import { anyMatch } from "@/lib/textMatch";
 import { poCardOptions, vendorDigits, type POCard } from "@/lib/poCardMatch";
 import SearchableSelect, { type SearchableOption } from "./SearchableSelect";
@@ -71,12 +72,6 @@ async function shrinkImage(file: File): Promise<File> {
   }
 }
 
-const normName = (n: string) =>
-  n
-    .toLowerCase()
-    .replace(/\b(pvt|private|ltd|limited|llp|inc|co|company)\b/g, " ")
-    .replace(/[^a-z0-9]/g, "");
-
 const OTHER_PO = "__other__";
 const SHOW_ALL = "__show_all__";
 const ADD_NEW = "__add_new__";
@@ -130,6 +125,7 @@ export default function InwardForm({
   // a time (each lot is registered separately).
   const [scan, setScan] = useState<ScannedInvoice | null>(null);
   const [scanBusy, setScanBusy] = useState(false);
+  const [scanStatus, setScanStatus] = useState("Reading…");
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanVendorMissing, setScanVendorMissing] = useState(false);
   const [activeLine, setActiveLine] = useState<number | null>(null);
@@ -366,12 +362,11 @@ export default function InwardForm({
     setActiveLine(null);
     try {
       const file = await shrinkImage(picked);
-      const form = new FormData();
-      form.append("file", file);
-      const res = await fetch("/api/inward/scan", { method: "POST", body: form });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || json.ok === false) throw new Error(json.error ?? `Scan failed (${res.status})`);
-      const sc = json.data.scan as ScannedInvoice;
+      const rows = await readDocumentRows(file, (p) =>
+        setScanStatus(p.stage === "loading" ? "Loading reader…" : "Reading…"),
+      );
+      if (rows.length === 0) throw new Error("Couldn't read any text from that photo — try a clearer, well-lit one.");
+      const sc = parseInvoiceText(rows, vendorList, flavourList);
       setScan(sc);
       // Keep the photo as the lot's invoice attachment too.
       void uploadInvoice(file);
@@ -574,12 +569,12 @@ export default function InwardForm({
             className={`btn btn-primary shrink-0 gap-1.5 px-3 py-1.5 text-xs ${scanBusy ? "pointer-events-none opacity-60" : ""}`}
           >
             <Camera size={14} />
-            {scanBusy ? "Reading…" : scan ? "Scan another" : "Scan invoice / DC"}
+            {scanBusy ? scanStatus : scan ? "Scan another" : "Scan invoice / DC"}
           </label>
           <input
             id="invoice-scan"
             type="file"
-            accept="image/*,application/pdf"
+            accept="image/*"
             capture="environment"
             onChange={onScanChange}
             disabled={scanBusy}
