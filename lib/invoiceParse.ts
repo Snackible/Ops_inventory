@@ -77,7 +77,11 @@ function pickQty(row: string, next?: string): { quantity: number; unit: "kg" | "
     return u === "pcs" ? 0 : u === "kg" ? 1 : 2;
   };
   const best = [...all].sort((a, b) => rank(a) - rank(b) || (a.index ?? 0) - (b.index ?? 0))[0];
-  return best ? { quantity: toNumber(best[1]), unit: unitOf(best[2]) } : null;
+  if (!best) return null;
+  // A lone weight in grams ("Ragi Peri Peri Chips 57g") is the pack size printed
+  // in the product name, not how many arrived — leave the quantity for the team.
+  if (unitOf(best[2]) === "g") return null;
+  return { quantity: toNumber(best[1]), unit: unitOf(best[2]) };
 }
 
 function unitOf(u: string): "kg" | "g" | "pcs" {
@@ -85,6 +89,40 @@ function unitOf(u: string): "kg" | "g" | "pcs" {
   if (x.startsWith("k")) return "kg";
   if (x === "g" || x.startsWith("gm") || x.startsWith("gram")) return "g";
   return "pcs";
+}
+
+const wordSet = (t: string) =>
+  new Set(
+    t
+      .toLowerCase()
+      .replace(/\d+(\.\d+)?\s*(kgs?|gms?|grms?|grams?|g|ml)\b/g, " ")
+      .replace(/[^a-z\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 3),
+  );
+
+/** The flavour a goods line most likely means: of those that plausibly match,
+ *  the one sharing the most of its own words with the line (so "Ragi Peri Peri
+ *  Chips" picks Peri Peri Ragi Chips, not the first ragi chips in the list). */
+export function bestFlavour<T extends { name: string }>(description: string, flavours: T[]): T | undefined {
+  const d = wordSet(description);
+  let best: T | undefined;
+  let bestScore = 0;
+  for (const f of flavours) {
+    if (!anyMatch(f.name, [description])) continue;
+    const fw = wordSet(f.name);
+    if (fw.size === 0) continue;
+    let shared = 0;
+    fw.forEach((w) => {
+      if (d.has(w)) shared++;
+    });
+    const score = shared / fw.size + shared / 100;
+    if (score > bestScore) {
+      best = f;
+      bestScore = score;
+    }
+  }
+  return best;
 }
 
 export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Flavour[]): ScannedInvoice {

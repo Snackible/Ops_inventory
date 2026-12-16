@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Plus, UploadSimple, X } from "@phosphor-icons/react";
-import { normName, parseInvoiceText, type ScannedInvoice } from "@/lib/invoiceParse";
+import { bestFlavour, normName, parseInvoiceText, type ScannedInvoice } from "@/lib/invoiceParse";
 import { shrinkImage, uploadPhotoFile } from "@/lib/uploadPhoto";
 import { readDocumentRows } from "@/lib/ocr/readDocument";
 import { anyMatch } from "@/lib/textMatch";
@@ -325,7 +325,7 @@ export default function InwardForm({
     const line = sc.lines[i];
     if (!line) return;
     setActiveLine(i);
-    const f = flavourList.find((f) => anyMatch(f.name, [line.description]));
+    const f = bestFlavour(line.description, flavourList);
     if (f) {
       // Set directly rather than via onFlavourSelect: that would auto-pick/clear
       // the vendor and wipe the PO the scan just filled in.
@@ -389,7 +389,18 @@ export default function InwardForm({
           setPoRef(sc.poRef);
         }
       }
-      if (sc.lines.length > 0) applyLine(sc, 0, vendorMatch);
+      // Add every line that's clear straight away; only the ones that aren't
+      // (no matching flavour or quantity) are left to fill in by hand.
+      const auto = resolveScanLines(sc, []);
+      if (auto.length > 0) {
+        setStaged(auto);
+        setDoneLines(auto.map((it) => it.scanLine as number));
+        setFlavourCode("");
+        clearItemFields();
+        setQtyKey((k) => k + 1);
+      }
+      const firstOpen = sc.lines.findIndex((_, i) => !auto.some((it) => it.scanLine === i));
+      if (firstOpen !== -1) applyLine(sc, firstOpen, vendorMatch);
     } catch (err) {
       setScanError(err instanceof Error ? err.message : "Couldn't scan that photo");
     } finally {
@@ -451,6 +462,49 @@ export default function InwardForm({
     setMfgDate("");
     setBestBefore("");
     clearLabelPhoto();
+  }
+
+  /** The scanned lines that already say which flavour and how much — ready to
+   *  register as they are. Lines it can't resolve are left for the team. */
+  function resolveScanLines(sc: ScannedInvoice, skip: number[]) {
+    const items: StagedItem[] = [];
+    sc.lines.forEach((line, i) => {
+      if (skip.includes(i)) return;
+      const f = bestFlavour(line.description, flavourList);
+      if (!f || !line.quantity) return;
+      items.push({
+        flavourCode: f.code,
+        productName: f.name,
+        quantity: line.unit === "g" ? line.quantity / 1000 : line.quantity,
+        uom: line.unit === "pcs" ? "pcs" : "kg",
+        mfgDate: null,
+        bestBefore: null,
+        labelPhotoUrl: null,
+        scanLine: i,
+      });
+    });
+    return items;
+  }
+
+  /** Re-stage any scanned lines still sitting in the list (e.g. after removing one). */
+  function addAllScanLines() {
+    if (!scan) return;
+    const items = resolveScanLines(scan, doneLines).map((it) => ({
+      ...it,
+      mfgDate: mfgDate || null,
+      bestBefore: bestBefore || null,
+    }));
+    if (items.length === 0) {
+      setError("None of the remaining lines matched a flavour with a quantity — pick them one at a time.");
+      return;
+    }
+    setError(null);
+    setStaged((cur) => [...cur, ...items]);
+    setDoneLines((cur) => [...cur, ...items.map((it) => it.scanLine as number)]);
+    setFlavourCode("");
+    clearItemFields();
+    setQtyKey((k) => k + 1);
+    setActiveLine(null);
   }
 
   function addAnotherItem() {
@@ -672,6 +726,16 @@ export default function InwardForm({
                   );
                 })}
               </ul>
+            )}
+            {scan.lines.filter((_, i) => !doneLines.includes(i)).length > 1 && (
+              <button
+                type="button"
+                onClick={addAllScanLines}
+                className="btn btn-primary w-full gap-1.5 px-3 py-1.5 text-xs"
+              >
+                <Plus size={13} />
+                Add the remaining {scan.lines.filter((_, i) => !doneLines.includes(i)).length} lines
+              </button>
             )}
             <button type="button" onClick={clearScan} className="text-[var(--text-muted)] underline">
               Clear scan
@@ -928,7 +992,21 @@ export default function InwardForm({
                   {it.flavourCode} · {it.productName}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 text-[var(--text-muted)]">
-                  {it.quantity} {it.uom}
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    inputMode="decimal"
+                    aria-label={`Quantity of ${it.productName}`}
+                    value={it.quantity}
+                    onChange={(e) =>
+                      setStaged((cur) =>
+                        cur.map((x, j) => (j === i ? { ...x, quantity: Number(e.target.value) } : x)),
+                      )
+                    }
+                    className="field w-20 px-2 py-1 text-xs"
+                  />
+                  {it.uom}
                   <button
                     type="button"
                     onClick={() => setStaged((cur) => cur.filter((_, j) => j !== i))}
