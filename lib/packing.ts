@@ -1,3 +1,4 @@
+import { isTestMode } from "./testMode";
 import { getDb } from "./db";
 import { logEvent, EVENT_TYPES } from "./events";
 import { audit } from "./audit";
@@ -120,10 +121,11 @@ export async function checkoutPacking(input: CheckoutPackingInput): Promise<Pack
   const runRows = (await sql`
     insert into packing_runs (
       run_code, run_no, primary_batch_code, flavour_code, status,
-      fifo_skipped, fifo_reason, packed_by
+      fifo_skipped, fifo_reason, packed_by, is_test
     ) values (
       ${runCode}, ${runNo}, ${primaryBatch.batch_code}, ${primaryBatch.flavour_code},
-      'checked_out', ${fifoSkipped}, ${input.fifoReason ?? null}, ${input.packedBy ?? null}
+      'checked_out', ${fifoSkipped}, ${input.fifoReason ?? null}, ${input.packedBy ?? null},
+      ${await isTestMode()}
     )
     returning id, run_code, run_no, primary_batch_code, flavour_code, sku, pack_size_g,
       bags_filled, consumed_kg, packed_kg, leftover_kg, loss_kg, loss_pct,

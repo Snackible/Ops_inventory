@@ -1,3 +1,4 @@
+import { isTestMode } from "./testMode";
 import { getDb } from "./db";
 import { logEvent, EVENT_TYPES } from "./events";
 import { audit } from "./audit";
@@ -228,10 +229,10 @@ export async function createHamperBatch(input: {
 
   const rows = (await sql`
     insert into hampers (hamper_code, seq, box_name, box_preset_id, quantity,
-      items_per_hamper, over_limit, over_limit_reason, client_ref, packed_by)
+      items_per_hamper, over_limit, over_limit_reason, client_ref, packed_by, is_test)
     values (${hamperCode}, ${seq}, ${input.boxName}, ${input.boxPresetId ?? null},
       ${input.quantity}, ${itemsPerHamper}, ${overLimit}, ${input.overLimitReason ?? null},
-      ${input.clientRef ?? null}, ${input.packedBy ?? null})
+      ${input.clientRef ?? null}, ${input.packedBy ?? null}, ${await isTestMode()})
     returning id, hamper_code, seq, box_name, box_preset_id, quantity, items_per_hamper,
       over_limit, over_limit_reason, status, client_ref, packed_by, created_at
   `) as Hamper[];

@@ -1,3 +1,4 @@
+import { isTestMode } from "./testMode";
 import { getDb } from "./db";
 import { logEvent, EVENT_TYPES } from "./events";
 import { audit } from "./audit";
@@ -225,10 +226,10 @@ export async function createDispatch(input: {
 
   const rows = (await sql`
     insert into dispatches (dispatch_code, seq, channel, customer_ref, order_ref, courier,
-      tracking_no, invoice_no, note, dispatched_by)
+      tracking_no, invoice_no, note, dispatched_by, is_test)
     values (${dispatchCode}, ${seq}, ${input.channel ?? "b2b"}, ${input.customerRef ?? null}, ${input.orderRef ?? null},
       ${input.courier ?? null}, ${input.trackingNo ?? null}, ${input.invoiceNo ?? null},
-      ${input.note ?? null}, ${input.dispatchedBy ?? null})
+      ${input.note ?? null}, ${input.dispatchedBy ?? null}, ${await isTestMode()})
     returning id, dispatch_code, seq, channel, customer_ref, order_ref, courier, tracking_no,
       invoice_no, note, dispatched_by, created_at
   `) as Dispatch[];

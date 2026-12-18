@@ -4,6 +4,7 @@
 // still rides the same ledgers everything else uses) so it can't quietly
 // become a way to make numbers say whatever's convenient.
 
+import { isTestMode } from "./testMode";
 import { getDb } from "./db";
 import { addPackedStock } from "./packedStock";
 import { getFlavourCode } from "./flavourCodes";
@@ -87,10 +88,10 @@ export async function addManualInventoryEntries(input: {
       refCode = `MAN-${String(seq).padStart(5, "0")}`;
       await sql`
         insert into batches (batch_code, seq, flavour_code, product_name, vendor_code,
-          quantity_kg, arrival_date, status, registered_by, decided_by, decided_at, decision_note)
+          quantity_kg, arrival_date, status, registered_by, decided_by, decided_at, decision_note, is_test)
         values (${refCode}, ${seq}, ${flavour.code}, ${line.productName || flavour.name},
           'MANUAL', ${line.qty}, ${input.entryDate}, 'accepted', ${input.actor ?? null},
-          ${input.actor ?? null}, now(), ${input.reason.trim()})
+          ${input.actor ?? null}, now(), ${input.reason.trim()}, ${await isTestMode()})
       `;
       await sql`
         insert into batch_stock (batch_code, qty_kg, reason, actor)

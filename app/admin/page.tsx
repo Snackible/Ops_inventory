@@ -6,18 +6,20 @@ import {
   getAnalytics,
   getAnalyticsByItem,
   getAnalyticsByVendor,
+  getAttention,
   getDailySeries,
-  getLiveInventory,
+  getStockHealth,
   getWastageAnalysis,
   type AnalyticsSummary,
+  type AttentionSummary,
   type WastageSummary,
 } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
-// The admin home: a live dashboard — KPIs, wastage analysis, stock on hand, and
-// breakdowns by item and vendor, all for a date range. The heavier per-page
-// reports (stock age, trace, alerts, daily output, edit) hang off "Deeper views".
+// The admin home: what needs attention, stock right now, then the selected
+// period (inflow, packing, by item, by vendor). The heavier per-page reports
+// (stock age, trace, alerts, daily output, edit) hang off "Deeper views".
 // The shell renders instantly; the dashboard body streams behind a skeleton.
 
 function todayStr() {
@@ -61,16 +63,18 @@ async function DashboardData({ from, to }: { from: string; to: string }) {
   let summary: AnalyticsSummary | null = null;
   let byItem: Awaited<ReturnType<typeof getAnalyticsByItem>> = [];
   let byVendor: Awaited<ReturnType<typeof getAnalyticsByVendor>> = [];
-  let live: Awaited<ReturnType<typeof getLiveInventory>> = { byItem: [], bySku: [] };
+  let stock: Awaited<ReturnType<typeof getStockHealth>> | null = null;
+  let attention: AttentionSummary | null = null;
   let wastage: WastageSummary | null = null;
   let series: Awaited<ReturnType<typeof getDailySeries>> = [];
   let dbReady = true;
   try {
-    [summary, byItem, byVendor, live, wastage, series] = await Promise.all([
+    [summary, byItem, byVendor, stock, attention, wastage, series] = await Promise.all([
       getAnalytics(from, to),
       getAnalyticsByItem(from, to),
       getAnalyticsByVendor(from, to),
-      getLiveInventory(),
+      getStockHealth(),
+      getAttention(),
       getWastageAnalysis(from, to),
       getDailySeries(from, to),
     ]);
@@ -87,7 +91,8 @@ async function DashboardData({ from, to }: { from: string; to: string }) {
       byItem={byItem}
       byVendor={byVendor}
       wastage={wastage}
-      live={live}
+      stock={stock}
+      attention={attention}
       series={series}
     />
   );

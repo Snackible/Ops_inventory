@@ -1,3 +1,4 @@
+import { isTestMode } from "./testMode";
 import { getDb } from "./db";
 import { logEvent, EVENT_TYPES } from "./events";
 import { audit } from "./audit";
@@ -89,12 +90,13 @@ export async function registerBatch(input: {
   const rows = (await sql`
     insert into batches (
       batch_code, seq, flavour_code, product_name, vendor_code, quantity_kg, uom,
-      mfg_date, arrival_date, best_before, po_ref, label_photo_url, invoice_url, registered_by
+      mfg_date, arrival_date, best_before, po_ref, label_photo_url, invoice_url, registered_by, is_test
     ) values (
       ${batchCode}, ${seq}, ${input.flavourCode.toUpperCase()}, ${input.productName},
       ${input.vendorCode}, ${input.quantityKg}, ${input.uom ?? "kg"}, ${input.mfgDate ?? null},
       ${input.arrivalDate}, ${input.bestBefore ?? null}, ${input.poRef ?? null},
-      ${input.labelPhotoUrl ?? null}, ${input.invoiceUrl ?? null}, ${input.registeredBy ?? null}
+      ${input.labelPhotoUrl ?? null}, ${input.invoiceUrl ?? null}, ${input.registeredBy ?? null},
+      ${await isTestMode()}
     )
     returning id, batch_code, seq, flavour_code, product_name, vendor_code,
       quantity_kg, uom, mfg_date::text as mfg_date, arrival_date::text as arrival_date,

@@ -1,3 +1,4 @@
+import { isTestMode } from "./testMode";
 import { getDb } from "./db";
 import { logEvent, EVENT_TYPES } from "./events";
 import { audit } from "./audit";
@@ -271,11 +272,11 @@ export async function createCase(input: {
 
   const rows = (await sql`
     insert into rto_cases (case_code, seq, invoice_no, vendor, dispatch_date, cancel_date,
-      expected_delivery, reason, forward_freight, return_freight, vendor_recovery, owner, accepted_by)
+      expected_delivery, reason, forward_freight, return_freight, vendor_recovery, owner, accepted_by, is_test)
     values (${caseCode}, ${seq}, ${input.invoiceNo ?? null}, ${input.vendor ?? null},
       ${input.dispatchDate ?? null}, ${input.cancelDate ?? null}, ${input.expectedDelivery},
       ${input.reason ?? null}, ${input.forwardFreight ?? 0}, ${input.returnFreight ?? 0},
-      ${input.vendorRecovery ?? 0}, ${input.owner ?? null}, ${input.acceptedBy ?? null})
+      ${input.vendorRecovery ?? 0}, ${input.owner ?? null}, ${input.acceptedBy ?? null}, ${await isTestMode()})
     returning ${sql.unsafe(CASE_COLUMNS)}
   `) as RtoCase[];
   const created = rows[0];
@@ -613,7 +614,7 @@ export async function getRtoSummary(from: string, to: string): Promise<RtoSummar
     with cases as (
       select case_code, forward_freight, return_freight, vendor_recovery
       from rto_cases
-      where arrival_date >= ${from}::date and arrival_date <= ${to}::date
+      where arrival_date >= ${from}::date and arrival_date <= ${to}::date and not is_test
     ),
     lines as (
       select case_code,

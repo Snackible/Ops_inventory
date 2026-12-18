@@ -8,17 +8,20 @@ import ThemeToggle from "./ThemeToggle";
 import RefreshButton from "./RefreshButton";
 import BottomNav from "./BottomNav";
 import PrecacheRoutes from "@/pwa/components/PrecacheRoutes";
+import TestModeToggle from "./TestModeToggle";
+import { isTestMode } from "@/lib/testMode";
 
 // App frame: a quiet sticky header with the brand, notifications and account,
 // and a floating role-aware nav. Content sits in a comfortable reading column.
 
-export default function AppShell({
+export default async function AppShell({
   user,
   children,
 }: {
   user: { displayName: string; role: Role };
   children: ReactNode;
 }) {
+  const testMode = await isTestMode();
   return (
     <div className="flex min-h-dvh flex-col">
       <PrecacheRoutes role={user.role} />
@@ -36,6 +39,7 @@ export default function AppShell({
             </span>
           </Link>
           <div className="flex items-center gap-2.5">
+            <TestModeToggle initial={testMode} />
             <RefreshButton />
             <ThemeToggle />
             <NotificationBell />
@@ -48,6 +52,11 @@ export default function AppShell({
           </div>
         </div>
       </header>
+      {testMode && (
+        <div className="border-b border-[var(--warn)] bg-[var(--warn-soft-bg)] px-4 py-1.5 text-center text-xs text-[var(--warn)]">
+          Test mode is on. What you add now is marked as test data and left out of the dashboard.
+        </div>
+      )}
 
       <main id="main" className="mx-auto flex w-full max-w-[760px] flex-1 flex-col px-4 pt-6 pb-28">
         <div className="flex-1">{children}</div>
