@@ -36,7 +36,7 @@ export async function getStockOverview(): Promise<{
            (current_date - b.arrival_date) as age_days
     from batches b
     join batch_stock s on s.batch_code = b.batch_code
-    where b.status = 'accepted'
+    where b.status = 'accepted' and not b.is_test
     group by b.batch_code, b.flavour_code, b.product_name, b.vendor_code,
              b.arrival_date, b.best_before
     having coalesce(sum(s.qty_kg), 0) > 0
@@ -46,6 +46,7 @@ export async function getStockOverview(): Promise<{
   const packed = (await sql`
     select sku, sum(qty)::int as remaining
     from packed_stock
+    where run_code is null or run_code not in (select run_code from packing_runs where is_test)
     group by sku
     having sum(qty) <> 0
     order by sku
@@ -78,7 +79,7 @@ export async function getLiveInventory(): Promise<{
       select b.flavour_code, coalesce(sum(s.qty_kg), 0)::float8 as raw_kg
       from batches b
       join batch_stock s on s.batch_code = b.batch_code
-      where b.status = 'accepted'
+      where b.status = 'accepted' and not b.is_test
       group by b.flavour_code
     `,
     sql`
@@ -86,13 +87,14 @@ export async function getLiveInventory(): Promise<{
       from packing_run_sources prs
       join packing_runs pr on pr.run_code = prs.run_code
       join batches b on b.batch_code = prs.batch_code
-      where pr.status = 'checked_out'
+      where pr.status = 'checked_out' and not pr.is_test and not b.is_test
       group by b.flavour_code
     `,
     sql`select distinct flavour_code, product_name from batches`,
     sql`
       select sku, sum(qty)::int as remaining
       from packed_stock
+      where run_code is null or run_code not in (select run_code from packing_runs where is_test)
       group by sku
       having sum(qty) <> 0
       order by sku
@@ -152,11 +154,15 @@ export async function getAlerts(limit = 50): Promise<{
     select id, ts, type, actor, entity_type, entity_id, payload
     from events
     where type = any(${ALERT_TYPES as unknown as string[]})
+      and (entity_id is null or entity_id not in (
+        select batch_code from batches where is_test
+        union select run_code from packing_runs where is_test
+        union select hamper_code from hampers where is_test))
     order by id desc
     limit ${lim}
   `) as AlertRow[];
   const pending = (await sql`
-    select count(*)::int as n from batches where status = 'pending'
+    select count(*)::int as n from batches where status = 'pending' and not is_test
   `) as { n: number }[];
   return { flags, pendingArrivals: pending[0]?.n ?? 0 };
 }
@@ -176,19 +182,19 @@ export async function getDailyOutput(days = 14): Promise<DailyRow[]> {
   const since = `${Math.min(Math.max(days, 1), 90)} days`;
   const registered = (await sql`
     select to_char(created_at::date, 'YYYY-MM-DD') as day, count(*)::int as n
-    from batches where created_at >= current_date - ${since}::interval
+    from batches where not is_test and created_at >= current_date - ${since}::interval
     group by day
   `) as { day: string; n: number }[];
   const accepted = (await sql`
     select to_char(decided_at::date, 'YYYY-MM-DD') as day, count(*)::int as n
-    from batches where status = 'accepted' and decided_at >= current_date - ${since}::interval
+    from batches where not is_test and status = 'accepted' and decided_at >= current_date - ${since}::interval
     group by day
   `) as { day: string; n: number }[];
   const packing = (await sql`
     select to_char(returned_at::date, 'YYYY-MM-DD') as day,
            count(*)::int as runs, coalesce(sum(bags_filled), 0)::int as bags
     from packing_runs
-    where status = 'completed' and returned_at >= current_date - ${since}::interval
+    where not is_test and status = 'completed' and returned_at >= current_date - ${since}::interval
     group by day
   `) as { day: string; runs: number; bags: number }[];
 
