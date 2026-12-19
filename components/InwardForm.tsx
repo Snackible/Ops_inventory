@@ -140,6 +140,7 @@ export default function InwardForm({
     bestBefore: string | null;
     labelPhotoUrl: string | null;
     scanLine: number | null;
+    qtyText?: string; // what is typed in the quantity box while editing
   }
   const [staged, setStaged] = useState<StagedItem[]>([]);
   const [queued, setQueued] = useState(false);
@@ -504,6 +505,84 @@ export default function InwardForm({
     return items;
   }
 
+  function updateStaged(i: number, patch: Partial<StagedItem>) {
+    setStaged((cur) => cur.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  }
+
+  /** The items on this inward, every field editable in place: flavour, quantity
+   *  and kg/pcs. Used under the scan read-out and above the register button. */
+  function renderStagedList() {
+    if (staged.length === 0) return null;
+    return (
+      <div className="rounded-lg border border-[var(--panel-border)] p-2.5">
+        <p className="mb-2 text-xs font-semibold text-[var(--text-secondary)]">
+          Items on this inward ({staged.length}) <span className="font-normal text-[var(--text-muted)]">· tap any field to change it</span>
+        </p>
+        <ul className="space-y-2.5">
+          {staged.map((it, i) => (
+            <li key={i} className="space-y-1.5 border-t border-[var(--panel-border)] pt-2.5 first:border-t-0 first:pt-0">
+              <div className="flex items-start gap-1.5">
+                <div className="min-w-0 flex-1">
+                  <SearchableSelect
+                    value={it.flavourCode}
+                    options={allFlavourOptions}
+                    placeholder="Search flavour…"
+                    onSelect={(code) => {
+                      const f = flavourList.find((x) => x.code === code);
+                      if (f) updateStaged(i, { flavourCode: f.code, productName: f.name });
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStaged((cur) => cur.filter((_, j) => j !== i))}
+                  aria-label={`Remove ${it.productName}`}
+                  className="btn btn-ghost px-1.5 py-2"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={`Quantity of ${it.productName}`}
+                  placeholder="Quantity"
+                  value={it.qtyText ?? String(it.quantity)}
+                  onChange={(e) => {
+                    let v = e.target.value.replace(/[^\d.]/g, "");
+                    const dot = v.indexOf(".");
+                    if (dot >= 0) v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, "");
+                    v = v.replace(/^0+(?=\d)/, "");
+                    updateStaged(i, { qtyText: v, quantity: Number(v) || 0 });
+                  }}
+                  className="field w-28 px-2.5 py-1.5 text-sm"
+                />
+                <div role="group" aria-label={`Unit for ${it.productName}`} className="inline-flex rounded-full bg-[var(--app-bg-tint)] p-0.5">
+                  {(["kg", "pcs"] as const).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      aria-pressed={it.uom === u}
+                      onClick={() => updateStaged(i, { uom: u })}
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                        it.uom === u
+                          ? "bg-[var(--panel-bg)] text-[var(--text-primary)] shadow-[var(--shadow-xs)]"
+                          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
   /** Re-stage any scanned lines still sitting in the list (e.g. after removing one). */
   function addAllScanLines() {
     if (!scan) return;
@@ -566,6 +645,11 @@ export default function InwardForm({
     const items = last ? [...staged, last] : staged;
     if (items.length === 0) {
       setError("Pick a flavour and enter a quantity.");
+      return;
+    }
+    const empty = items.find((it) => !(it.quantity > 0));
+    if (empty) {
+      setError(`Enter a quantity for ${empty.productName}, or remove it from the list.`);
       return;
     }
     setBusy(true);
@@ -845,8 +929,9 @@ export default function InwardForm({
                             } matched to a flavour`}
                       </dd>
                     </dl>
+                    {renderStagedList()}
                     <p className="text-[var(--text-muted)]">
-                      Anything wrong or missing is fixed in the next steps.
+                      Change anything that&apos;s wrong right here. Anything missing is added in the next steps.
                     </p>
                     <button
                       type="button"
@@ -1370,47 +1455,7 @@ export default function InwardForm({
         </span>
       </label>
 
-      {staged.length > 0 && (
-        <div className="rounded-lg border border-[var(--panel-border)] p-2.5">
-          <p className="mb-1.5 text-xs font-semibold text-[var(--text-secondary)]">
-            Items on this inward ({staged.length})
-          </p>
-          <ul className="space-y-1">
-            {staged.map((it, i) => (
-              <li key={i} className="flex items-center justify-between gap-2 text-xs">
-                <span className="min-w-0 truncate">
-                  {it.flavourCode} · {it.productName}
-                </span>
-                <span className="flex shrink-0 items-center gap-1.5 text-[var(--text-muted)]">
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    inputMode="decimal"
-                    aria-label={`Quantity of ${it.productName}`}
-                    value={it.quantity}
-                    onChange={(e) =>
-                      setStaged((cur) =>
-                        cur.map((x, j) => (j === i ? { ...x, quantity: Number(e.target.value) } : x)),
-                      )
-                    }
-                    className="field w-20 px-2 py-1 text-xs"
-                  />
-                  {it.uom}
-                  <button
-                    type="button"
-                    onClick={() => setStaged((cur) => cur.filter((_, j) => j !== i))}
-                    aria-label={`Remove ${it.productName}`}
-                    className="btn btn-ghost px-1 py-1"
-                  >
-                    <X size={12} />
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {renderStagedList()}
 
       {!vendorCode ? (
         <p className="text-xs text-[var(--text-muted)]">Pick a vendor to register this inward.</p>
