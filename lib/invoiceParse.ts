@@ -9,17 +9,6 @@ export interface ScannedLine {
   description: string;
   quantity: number | null;
   unit: "kg" | "g" | "pcs" | null;
-  /** Pack weight in grams read from the description ("Ragi Peri Peri Chips 57g" -> 57), so a packet count can be turned into kg. */
-  packG?: number | null;
-}
-
-/** Weight of one pack in grams, from a description like "Jawar Cheese Chips 55g" or "Namkeen 1 Kg". */
-export function packGrams(description: string): number | null {
-  const m = description.match(/(?<![\d.])(\d+(?:\.\d+)?)\s*(kgs?|kilograms?|gms?|grms?|grams?|g)\b/i);
-  if (!m) return null;
-  const n = Number(m[1]);
-  const g = /^k/i.test(m[2]) ? n * 1000 : n;
-  return g > 0 && g <= 25000 ? g : null;
 }
 
 export interface ScannedInvoice {
@@ -291,7 +280,7 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
     /\bkgs?\b/i.test(row) ? row.match(/(?<![\d.,])(\d{1,6}\.\d{3})(?![\d.])/)?.[1] : undefined;
   const pairByOrder = cands.length > 0 && cands.length === qtys.length;
 
-  const rawLines: ScannedLine[] = cands.map((c, idx) => {
+  const lines: ScannedLine[] = cands.map((c, idx) => {
     if (pairByOrder) return { description: c.description, ...qtys[idx] };
     const next = rows[c.row + 1];
     const q = pickQty(rows[c.row], next && !/\btotal\b/i.test(next) ? next : undefined);
@@ -301,8 +290,6 @@ export function parseInvoiceText(rows: string[], vendors: Vendor[], flavours: Fl
     }
     return { description: c.description, quantity: q ? q.quantity : null, unit: q ? q.unit : null };
   });
-
-  const lines: ScannedLine[] = rawLines.map((l) => ({ ...l, packG: packGrams(l.description) }));
 
   return {
     vendorName: vendor?.name ?? null,
