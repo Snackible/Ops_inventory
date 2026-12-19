@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Check, Plus, UploadSimple, X } from "@phosphor-icons/react";
-import { bestFlavour, normName, parseInvoiceText, type ScannedInvoice } from "@/lib/invoiceParse";
+import { bestFlavour, normName, parseInvoiceText, type ScannedInvoice, type ScannedLine } from "@/lib/invoiceParse";
 import { shrinkImage, uploadPhotoFile } from "@/lib/uploadPhoto";
 import { readDocumentRows } from "@/lib/ocr/readDocument";
 import { anyMatch } from "@/lib/textMatch";
@@ -57,6 +57,13 @@ const today = () => new Date().toISOString().slice(0, 10);
 const OTHER_PO = "__other__";
 const SHOW_ALL = "__show_all__";
 const ADD_NEW = "__add_new__";
+
+// A packet count with a known pack weight ("11,400 Pkt" of "Jawar Cheese Chips 55g")
+// is also a weight: count x pack weight. Returns null when either is missing.
+function packOf(line: ScannedLine): { pcs: number; packG: number } | null {
+  return line.unit === "pcs" && line.quantity && line.packG ? { pcs: line.quantity, packG: line.packG } : null;
+}
+const kgOf = (p: { pcs: number; packG: number }) => Math.round(((p.pcs * p.packG) / 1000) * 1000) / 1000;
 
 export default function InwardForm({
   flavours,
@@ -124,6 +131,7 @@ export default function InwardForm({
   const [scanPct, setScanPct] = useState(0);
   const [qtyKey, setQtyKey] = useState(0); // remounts KgInput to apply a scanned unit
   const [qtyUnit, setQtyUnit] = useState<"kg" | "pcs">("kg");
+  const [activePack, setActivePack] = useState<{ pcs: number; packG: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<string[]>([]);
@@ -140,6 +148,9 @@ export default function InwardForm({
     bestBefore: string | null;
     labelPhotoUrl: string | null;
     scanLine: number | null;
+    // Set when the invoice counted packets and the pack weight is known, so the
+    // item can be flipped between kg (count x pack weight) and the packet count.
+    pack: { pcs: number; packG: number } | null;
   }
   const [staged, setStaged] = useState<StagedItem[]>([]);
   const [queued, setQueued] = useState(false);
@@ -344,13 +355,29 @@ export default function InwardForm({
     }
     const v = vendorOverride ?? vendorList.find((v) => v.code === vendorCode);
     if (v) setVendorCode(v.code);
-    const unit = line.unit === "pcs" ? "pcs" : "kg";
+    const pack = packOf(line);
+    setActivePack(pack);
+    // Packets with a known weight go in as kg (so they land in the kg stock);
+    // the team can flip back to counting packets.
+    const unit = line.unit === "pcs" && !pack ? "pcs" : "kg";
     setQtyUnit(unit);
     setIsPcs(unit === "pcs");
     setQtyKey((k) => k + 1);
     setQuantityKg(
-      line.quantity === null ? "" : String(line.unit === "g" ? line.quantity / 1000 : line.quantity),
+      line.quantity === null
+        ? ""
+        : String(pack ? kgOf(pack) : line.unit === "g" ? line.quantity / 1000 : line.quantity),
     );
+  }
+
+  /** Switch the item being filled in between kg and the invoice's packet count. */
+  function togglePackUnit() {
+    if (!activePack) return;
+    const toPcs = !isPcs;
+    setQtyUnit(toPcs ? "pcs" : "kg");
+    setIsPcs(toPcs);
+    setQtyKey((k) => k + 1);
+    setQuantityKg(String(toPcs ? activePack.pcs : kgOf(activePack)));
   }
 
   async function onScanChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -472,10 +499,12 @@ export default function InwardForm({
       bestBefore: bestBefore || null,
       labelPhotoUrl,
       scanLine: activeLine,
+      pack: activePack,
     };
   }
 
   function clearItemFields() {
+    setActivePack(null);
     setQuantityKg("");
     setMfgDate("");
     setBestBefore("");
@@ -490,15 +519,17 @@ export default function InwardForm({
       if (skip.includes(i)) return;
       const f = bestFlavour(line.description, flavourList);
       if (!f || !line.quantity) return;
+      const pack = packOf(line);
       items.push({
         flavourCode: f.code,
         productName: f.name,
-        quantity: line.unit === "g" ? line.quantity / 1000 : line.quantity,
-        uom: line.unit === "pcs" ? "pcs" : "kg",
+        quantity: pack ? kgOf(pack) : line.unit === "g" ? line.quantity / 1000 : line.quantity,
+        uom: pack || line.unit !== "pcs" ? "kg" : "pcs",
         mfgDate: null,
         bestBefore: null,
         labelPhotoUrl: null,
         scanLine: i,
+        pack,
       });
     });
     return items;
@@ -946,6 +977,14 @@ export default function InwardForm({
                       />
                       <span className="text-[var(--text-muted)]">{isPcs ? "pcs" : "kg"}</span>
                     </div>
+                    {activePack && (
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        Invoice says {activePack.pcs.toLocaleString("en-IN")} packets × {activePack.packG} g.{" "}
+                        <button type="button" onClick={togglePackUnit} className="font-medium text-[var(--accent-soft-fg)] underline">
+                          {isPcs ? `Use ${kgOf(activePack).toLocaleString("en-IN")} kg instead` : "Count in packets instead"}
+                        </button>
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -1109,7 +1148,7 @@ export default function InwardForm({
                       >
                         <span className="min-w-0 truncate">{l.description}</span>
                         <span className="shrink-0 text-[var(--text-muted)]">
-                          {skippedLines.includes(i) ? "skipped" : isDone ? "added" : l.quantity !== null ? `${l.quantity} ${l.unit ?? ""}` : "qty ?"}
+                          {skippedLines.includes(i) ? "skipped" : isDone ? "added" : l.quantity !== null ? `${l.quantity} ${l.unit ?? ""}${packOf(l) ? ` ≈ ${kgOf(packOf(l)!)} kg` : ""}` : "qty ?"}
                         </span>
                       </button>
                     </li>
@@ -1380,6 +1419,11 @@ export default function InwardForm({
               <li key={i} className="flex items-center justify-between gap-2 text-xs">
                 <span className="min-w-0 truncate">
                   {it.flavourCode} · {it.productName}
+                  {it.pack && (
+                    <span className="ml-1.5 text-[var(--text-faint)]">
+                      {it.pack.pcs.toLocaleString("en-IN")} pkts × {it.pack.packG} g
+                    </span>
+                  )}
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 text-[var(--text-muted)]">
                   <input
@@ -1397,6 +1441,25 @@ export default function InwardForm({
                     className="field w-20 px-2 py-1 text-xs"
                   />
                   {it.uom}
+                  {it.pack && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStaged((cur) =>
+                          cur.map((x, j) =>
+                            j === i && x.pack
+                              ? x.uom === "kg"
+                                ? { ...x, uom: "pcs", quantity: x.pack.pcs }
+                                : { ...x, uom: "kg", quantity: kgOf(x.pack) }
+                              : x,
+                          ),
+                        )
+                      }
+                      className="text-[11px] font-medium text-[var(--accent-soft-fg)] underline"
+                    >
+                      {it.uom === "kg" ? "use pcs" : "use kg"}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setStaged((cur) => cur.filter((_, j) => j !== i))}
